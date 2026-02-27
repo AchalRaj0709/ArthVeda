@@ -1,0 +1,145 @@
+import Transaction from '../models/Transaction.js';
+
+// Simple heuristic auto-categorization based on keywords
+const autoCategorize = (text) => {
+    const lowerText = text.toLowerCase();
+
+    // Food & Dining
+    if (lowerText.match(/(zomato|swiggy|restaurant|cafe|food|pizza|burger|dining|coffee|starbucks)/)) return 'Food & Dining';
+
+    // Transportation
+    if (lowerText.match(/(uber|ola|rapido|petrol|fuel|gas|train|flight|bus|metro|auto|cab)/)) return 'Transportation';
+
+    // Utilities & Bills
+    if (lowerText.match(/(electricity|water|wifi|broadband|recharge|jio|airtel|vi|bill|emi|rent)/)) return 'Utilities & Bills';
+
+    // Shopping
+    if (lowerText.match(/(amazon|flipkart|myntra|clothes|shoes|shopping|mall|dmart)/)) return 'Shopping';
+
+    // Entertainment
+    if (lowerText.match(/(netflix|amazon prime|hotstar|spotify|movie|pvr|inox|game|steam)/)) return 'Entertainment';
+
+    // Health & Wellness
+    if (lowerText.match(/(pharmacy|apollo|hospital|doctor|clinic|gym|fitness|medicine)/)) return 'Health & Wellness';
+
+    // Income/Salary
+    if (lowerText.match(/(salary|credited|bonus|dividend|freelance|upwork|fiverr)/)) return 'Income';
+
+    return 'Other'; // Default fallback
+}
+
+
+// @desc    Get all transactions
+// @route   GET /api/transactions
+// @access  Private
+const getTransactions = async (req, res) => {
+    try {
+        const transactions = await Transaction.find({ user: req.user.id }).sort({ date: -1 });
+
+        return res.status(200).json({
+            success: true,
+            count: transactions.length,
+            data: transactions
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+}
+
+// @desc    Add transaction
+// @route   POST /api/transactions
+// @access  Private
+const addTransaction = async (req, res) => {
+    try {
+        const { text, amount, type, category } = req.body;
+
+        // Auto categorize if no category provided or if it's "Uncategorized"/"Other"
+        let finalCategory = category;
+        if (!finalCategory || finalCategory === 'Uncategorized' || finalCategory === 'Other') {
+            finalCategory = autoCategorize(text);
+        }
+
+        const transaction = await Transaction.create({
+            text,
+            amount,
+            type,
+            category: finalCategory,
+            user: req.user.id
+        });
+
+        return res.status(201).json({
+            success: true,
+            data: transaction
+        });
+    } catch (error) {
+        if (error.name === 'ValidationError') {
+            const messages = Object.values(error.errors).map(val => val.message);
+            return res.status(400).json({ success: false, error: messages });
+        } else {
+            return res.status(500).json({ success: false, error: 'Server Error' });
+        }
+    }
+}
+
+// @desc    Update transaction
+// @route   PUT /api/transactions/:id
+// @access  Private
+const updateTransaction = async (req, res) => {
+    try {
+        const transaction = await Transaction.findById(req.params.id);
+
+        if (!transaction) {
+            return res.status(404).json({ message: 'Transaction not found' });
+        }
+
+        // Check for user
+        if (transaction.user.toString() !== req.user.id) {
+            return res.status(401).json({ message: 'User not authorized' });
+        }
+
+        const updatedTransaction = await Transaction.findByIdAndUpdate(
+            req.params.id,
+            req.body,
+            { new: true }
+        );
+
+        return res.status(200).json({
+            success: true,
+            data: updatedTransaction
+        });
+
+    } catch (error) {
+        return res.status(500).json({ success: false, error: 'Server Error' });
+    }
+}
+
+
+// @desc    Delete transaction
+// @route   DELETE /api/transactions/:id
+// @access  Private
+const deleteTransaction = async (req, res) => {
+    try {
+        const transaction = await Transaction.findById(req.params.id);
+
+        if (!transaction) {
+            return res.status(404).json({ message: 'Transaction not found' });
+        }
+
+        // Check for user
+        if (transaction.user.toString() !== req.user.id) {
+            return res.status(401).json({ message: 'User not authorized' });
+        }
+
+        await transaction.deleteOne();
+
+        return res.status(200).json({
+            success: true,
+            data: {}
+        });
+
+    } catch (error) {
+        return res.status(500).json({ success: false, error: 'Server Error' });
+    }
+}
+
+export { getTransactions, addTransaction, deleteTransaction, updateTransaction };
