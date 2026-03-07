@@ -36,6 +36,11 @@ const registerUser = async (req, res) => {
                 _id: user.id,
                 name: user.name,
                 email: user.email,
+                isProfileComplete: user.isProfileComplete,
+                monthlySalary: user.monthlySalary,
+                savingsGoal: user.savingsGoal,
+                occupation: user.occupation,
+                currency: user.currency,
                 token: generateToken(user._id),
             });
         } else {
@@ -60,6 +65,11 @@ const loginUser = async (req, res) => {
                 _id: user.id,
                 name: user.name,
                 email: user.email,
+                isProfileComplete: user.isProfileComplete,
+                monthlySalary: user.monthlySalary,
+                savingsGoal: user.savingsGoal,
+                occupation: user.occupation,
+                currency: user.currency,
                 token: generateToken(user._id),
             });
         } else {
@@ -77,4 +87,41 @@ const getUserProfile = async (req, res) => {
     res.status(200).json(req.user);
 };
 
-export { registerUser, loginUser, getUserProfile };
+// @desc    Update user financial profile (onboarding)
+// @route   PUT /api/auth/profile
+// @access  Private
+const updateProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user.id);
+
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        const { monthlySalary, savingsGoal, occupation, currency } = req.body;
+
+        user.monthlySalary = monthlySalary || user.monthlySalary;
+        user.savingsGoal = savingsGoal || user.savingsGoal;
+        user.occupation = occupation || user.occupation;
+        user.currency = currency || user.currency;
+        user.isProfileComplete = true;
+
+        const updatedUser = await user.save();
+
+        res.json({
+            _id: updatedUser.id,
+            name: updatedUser.name,
+            email: updatedUser.email,
+            isProfileComplete: updatedUser.isProfileComplete,
+            monthlySalary: updatedUser.monthlySalary,
+            savingsGoal: updatedUser.savingsGoal,
+            occupation: updatedUser.occupation,
+            currency: updatedUser.currency,
+            token: generateToken(updatedUser._id),
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+export { registerUser, loginUser, getUserProfile, updateProfile };

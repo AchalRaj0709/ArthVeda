@@ -9,56 +9,59 @@ export const TransactionProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const { user } = useContext(AuthContext);
 
-    // Get dummy transactions for UI testing until backend is linked
+    // Fetch real transactions from backend
     useEffect(() => {
-        if (user) {
-            setTransactions([
-                { _id: '1', text: 'Salary', amount: 50000, type: 'income', category: 'Income', date: new Date().toISOString() },
-                { _id: '2', text: 'Zomato Food', amount: 500, type: 'expense', category: 'Food & Dining', date: new Date().toISOString() },
-                { _id: '3', text: 'Uber Ride', amount: 300, type: 'expense', category: 'Transportation', date: new Date().toISOString() },
-            ]);
-        } else {
-            setTransactions([]);
-        }
-        setLoading(false);
-    }, [user]);
-
-    // Add transaction
-    const addTransaction = async (transaction) => {
-        try {
-            // Mock backend auto-category logic for UI speed
-            const lowerText = transaction.text.toLowerCase();
-            let finalCategory = transaction.category || 'Other';
-            if (finalCategory === 'Uncategorized' || finalCategory === 'Other') {
-                if (lowerText.match(/(zomato|swiggy|restaurant|cafe|food|pizza|burger|dining)/)) finalCategory = 'Food & Dining';
-                else if (lowerText.match(/(uber|ola|rapido|petrol|fuel|gas|train|flight)/)) finalCategory = 'Transportation';
-                else if (lowerText.match(/(electricity|water|wifi|broadband|recharge)/)) finalCategory = 'Utilities & Bills';
-                else if (lowerText.match(/(amazon|flipkart|myntra|clothes|shoes)/)) finalCategory = 'Shopping';
+        const fetchTransactions = async () => {
+            if (!user || !user.token) {
+                setTransactions([]);
+                setLoading(false);
+                return;
             }
 
-            const newTransaction = {
-                _id: Math.random().toString(), // Mock ID
-                ...transaction,
-                category: finalCategory,
-                date: new Date().toISOString()
-            };
+            try {
+                const { data } = await axios.get('/api/transactions', {
+                    headers: { Authorization: `Bearer ${user.token}` }
+                });
 
-            setTransactions([newTransaction, ...transactions]);
+                setTransactions(data.data || []);
+            } catch (error) {
+                console.error('Error fetching transactions:', error.response?.data?.message || error.message);
+                setTransactions([]);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchTransactions();
+    }, [user]);
+
+    // Add transaction via API
+    const addTransaction = async (transaction) => {
+        try {
+            const { data } = await axios.post('/api/transactions', transaction, {
+                headers: { Authorization: `Bearer ${user.token}` }
+            });
+
+            setTransactions([data.data, ...transactions]);
             return true;
         } catch (error) {
-            console.error('Error adding transaction');
+            console.error('Error adding transaction:', error.response?.data?.message || error.message);
             return false;
         }
-    }
+    };
 
-    // Delete transaction
+    // Delete transaction via API
     const deleteTransaction = async (id) => {
         try {
+            await axios.delete(`/api/transactions/${id}`, {
+                headers: { Authorization: `Bearer ${user.token}` }
+            });
+
             setTransactions(transactions.filter(t => t._id !== id));
         } catch (error) {
-            console.error('Error deleting transaction');
+            console.error('Error deleting transaction:', error.response?.data?.message || error.message);
         }
-    }
+    };
 
     // Calculations
     const amounts = transactions.map(transaction => transaction.type === 'income' ? transaction.amount : -transaction.amount);

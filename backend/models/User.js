@@ -15,13 +15,33 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: [true, 'Please add a password']
     },
+    monthlySalary: {
+        type: Number,
+        default: 0
+    },
+    savingsGoal: {
+        type: Number,
+        default: 0
+    },
+    occupation: {
+        type: String,
+        default: ''
+    },
+    currency: {
+        type: String,
+        default: 'INR'
+    },
+    isProfileComplete: {
+        type: Boolean,
+        default: false
+    },
 }, {
     timestamps: true
 });
 
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function () {
     if (!this.isModified('password')) {
-        next();
+        return;
     }
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);

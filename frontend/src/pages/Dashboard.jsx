@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { TransactionContext } from '../context/TransactionContext';
-import { LogOut, TrendingUp, TrendingDown, Wallet, BarChart2 } from 'lucide-react';
+import { LogOut, TrendingUp, TrendingDown, Wallet, BarChart2, Briefcase, Target, IndianRupee } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AddTransaction from '../components/AddTransaction';
 import TransactionList from '../components/TransactionList';
@@ -23,6 +23,72 @@ const StatCard = ({ label, value, icon: Icon, valueClass, chipLabel, chipClass }
         {chipLabel && <span className={chipClass}>{chipLabel}</span>}
     </div>
 );
+
+const ProfileCard = ({ user }) => {
+    const savingsPercentage = user?.monthlySalary > 0
+        ? Math.round((user.savingsGoal / user.monthlySalary) * 100)
+        : 0;
+
+    return (
+        <div className="glass-card p-6 hover:border-gold-700/40 transition-all duration-300">
+            <div className="flex items-center gap-2 mb-4">
+                <div className="w-8 h-8 rounded-lg bg-gold-700/20 flex items-center justify-center">
+                    <Briefcase size={16} className="text-gold-500" />
+                </div>
+                <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Financial Profile</h3>
+            </div>
+
+            <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <IndianRupee size={14} className="text-emerald-400" />
+                        <span className="text-slate-400 text-sm">Monthly Salary</span>
+                    </div>
+                    <span className="text-emerald-400 font-bold">₹{(user?.monthlySalary || 0).toLocaleString()}</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                        <Target size={14} className="text-gold-500" />
+                        <span className="text-slate-400 text-sm">Savings Goal</span>
+                    </div>
+                    <span className="text-gold-500 font-bold">₹{(user?.savingsGoal || 0).toLocaleString()}</span>
+                </div>
+
+                {user?.occupation && (
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Briefcase size={14} className="text-slate-400" />
+                            <span className="text-slate-400 text-sm">Occupation</span>
+                        </div>
+                        <span className="text-slate-200 font-medium">{user.occupation}</span>
+                    </div>
+                )}
+
+                {/* Savings ratio bar */}
+                <div className="pt-2 border-t border-navy-700/50">
+                    <div className="flex items-center justify-between mb-2">
+                        <span className="text-xs text-slate-500 uppercase tracking-wider">Savings Target</span>
+                        <span className="text-xs font-bold" style={{ color: savingsPercentage >= 20 ? '#34D399' : '#FBBF24' }}>
+                            {savingsPercentage}% of salary
+                        </span>
+                    </div>
+                    <div className="w-full h-2 rounded-full bg-navy-800 overflow-hidden">
+                        <div
+                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            style={{
+                                width: `${Math.min(savingsPercentage, 100)}%`,
+                                background: savingsPercentage >= 20
+                                    ? 'linear-gradient(90deg, #34D399, #10B981)'
+                                    : 'linear-gradient(90deg, #FBBF24, #F59E0B)'
+                            }}
+                        />
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+};
 
 const Dashboard = () => {
     const { user, logout } = useContext(AuthContext);
@@ -73,8 +139,8 @@ const Dashboard = () => {
                     </div>
                 </div>
 
-                {/* Stat Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {/* Stat Cards + Profile Card */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
                     <StatCard
                         label="Net Balance"
                         value={balance}
@@ -99,6 +165,7 @@ const Dashboard = () => {
                         chipLabel="↓ This period"
                         chipClass="badge-expense w-fit"
                     />
+                    <ProfileCard user={user} />
                 </div>
 
                 {/* AI Insights Panel */}

@@ -20,18 +20,10 @@ export const AuthProvider = ({ children }) => {
     // Login
     const login = async (email, password) => {
         try {
-            // Temporarily bypass actual API for smooth UI testing until backend is running
-            // const res = await axios.post('/api/auth/login', { email, password });
+            const res = await axios.post('/api/auth/login', { email, password });
 
-            const mockUser = {
-                _id: '1',
-                name: 'Demo User',
-                email,
-                token: 'mock-jwt-token'
-            };
-
-            setUser(mockUser);
-            localStorage.setItem('user', JSON.stringify(mockUser));
+            setUser(res.data);
+            localStorage.setItem('user', JSON.stringify(res.data));
             return true;
         } catch (error) {
             console.error('Login Error:', error.response?.data?.message || error.message);
@@ -42,21 +34,30 @@ export const AuthProvider = ({ children }) => {
     // Register
     const register = async (name, email, password) => {
         try {
-            // Temporarily bypass actual API
-            // const res = await axios.post('/api/auth/register', { name, email, password });
+            const res = await axios.post('/api/auth/register', { name, email, password });
 
-            const mockUser = {
-                _id: '2',
-                name,
-                email,
-                token: 'mock-jwt-token'
-            };
-
-            setUser(mockUser);
-            localStorage.setItem('user', JSON.stringify(mockUser));
+            setUser(res.data);
+            localStorage.setItem('user', JSON.stringify(res.data));
             return true;
         } catch (error) {
             console.error('Register Error:', error.response?.data?.message || error.message);
+            return false;
+        }
+    };
+
+    // Update Financial Profile (onboarding)
+    const updateProfile = async (profileData) => {
+        try {
+            const res = await axios.put('/api/auth/profile', profileData, {
+                headers: { Authorization: `Bearer ${user.token}` }
+            });
+
+            const updatedUser = { ...res.data };
+            setUser(updatedUser);
+            localStorage.setItem('user', JSON.stringify(updatedUser));
+            return true;
+        } catch (error) {
+            console.error('Profile Update Error:', error.response?.data?.message || error.message);
             return false;
         }
     };
@@ -68,7 +69,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, register, logout, loading }}>
+        <AuthContext.Provider value={{ user, login, register, logout, updateProfile, loading }}>
             {!loading && children}
         </AuthContext.Provider>
     );

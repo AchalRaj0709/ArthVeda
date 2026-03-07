@@ -3,14 +3,25 @@ import { useContext } from 'react';
 import { AuthContext } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import Onboarding from './pages/Onboarding';
 import Dashboard from './pages/Dashboard';
 import BackgroundEffect from './components/BackgroundEffect';
 
-// Protected Route Wrapper
+// Protected Route Wrapper — redirects to onboarding if profile is incomplete
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useContext(AuthContext);
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
+  if (!user.isProfileComplete) return <Navigate to="/onboarding" replace />;
+  return children;
+};
+
+// Onboarding Route — only accessible if logged in AND profile is incomplete
+const OnboardingRoute = ({ children }) => {
+  const { user, loading } = useContext(AuthContext);
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.isProfileComplete) return <Navigate to="/dashboard" replace />;
   return children;
 };
 
@@ -24,6 +35,14 @@ function App() {
             <Route path="/" element={<Navigate to="/login" replace />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route
+              path="/onboarding"
+              element={
+                <OnboardingRoute>
+                  <Onboarding />
+                </OnboardingRoute>
+              }
+            />
             <Route
               path="/dashboard"
               element={
