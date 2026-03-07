@@ -10,6 +10,7 @@ import IncomeExpenseBarGraph from '../components/IncomeExpenseBarGraph';
 import InsightsPanel from '../components/InsightsPanel';
 import ReportExporter from '../components/ReportExporter';
 import PredictionCurve from '../components/PredictionCurve';
+import DashboardSkeleton from '../components/DashboardSkeleton';
 
 const StatCard = ({ label, value, icon: Icon, valueClass, chipLabel, chipClass }) => (
     <div className="glass-card p-6 flex flex-col gap-3 hover:border-gold-700/40 transition-all duration-300 group">
@@ -91,11 +92,15 @@ const ProfileCard = ({ user }) => {
 };
 
 const Dashboard = () => {
-    const { user, logout } = useContext(AuthContext);
-    const { balance, income, expense } = useContext(TransactionContext);
+    const { user, logout, loading: authLoading } = useContext(AuthContext);
+    const { balance, income, expense, loading: txLoading } = useContext(TransactionContext);
     const navigate = useNavigate();
 
     const handleLogout = () => { logout(); navigate('/login'); };
+
+    if (authLoading || txLoading) {
+        return <DashboardSkeleton />;
+    }
 
     return (
         <div className="min-h-screen bg-navy-950">
