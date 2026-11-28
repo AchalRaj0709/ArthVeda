@@ -8,14 +8,18 @@ import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import transactionRoutes from './routes/transactionRoutes.js';
 import insightsRoutes from './routes/insightsRoutes.js';
-import User from './models/User.js';
+import budgetRoutes from './routes/budgetRoutes.js';
+import reviewRoutes from './routes/reviewRoutes.js';
+import Transaction from './models/Transaction.js';
+import Budget from './models/Budget.js';
+import { seedDemo } from './scripts/seedDemo.js';
 
 await connectDB();
 await mongoose.connection.db.collection('login_attempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-if (!(await User.exists({ email: 'achal@gmail.com' }))) {
-    await User.create({ name: 'Demo User', email: 'achal@gmail.com', password: 'achal', isProfileComplete: true });
-    console.log('Demo account created');
-}
+await mongoose.connection.db.collection('ai_review_requests').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+await Transaction.collection.createIndex({ importKey: 1 }, { unique: true, sparse: true });
+await Budget.collection.createIndex({ user: 1, category: 1 }, { unique: true });
+await seedDemo();
 
 const app = express();
 
@@ -31,12 +35,14 @@ app.use((req, res, next) => {
     if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();
 });
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/insights', insightsRoutes);
+app.use('/api/budgets', budgetRoutes);
+app.use('/api/review', reviewRoutes);
 
 app.get('/', (req, res) => {
     res.send('ArthVeda API is running...');

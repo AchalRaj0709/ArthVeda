@@ -37,23 +37,6 @@
   color: #FFF2CD;
 }
 
-/* Page entrance animation */
-@keyframes fadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.fade-up {
-  animation: fadeUp 0.4s ease both;
-}
-
 /* Floating orb animations for BackgroundEffect */
 @keyframes orbFloat1 {
 
@@ -129,18 +112,9 @@ body {
 
 @layer components {
   .glass-card {
-    background: rgba(15, 30, 53, 0.65);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(30, 51, 88, 0.5);
+    background: #0D1B2F;
+    border: 1px solid rgba(58, 95, 150, 0.38);
     border-radius: 1rem;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
-    transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-  }
-
-  .glass-card:hover {
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
-    border-color: rgba(30, 51, 88, 0.8);
   }
 
   .glass-card-gold {
@@ -153,19 +127,16 @@ body {
   }
 
   .gold-btn {
-    background: linear-gradient(135deg, #B8860B 0%, #E6C371 55%, #EDD26A 100%);
+    background: #E6C371;
     color: #060D18;
     font-weight: 700;
     border-radius: 0.75rem;
-    transition: all 0.25s ease;
-    box-shadow: 0 4px 15px rgba(184, 134, 11, 0.3);
+    transition: background-color 0.18s ease;
     cursor: pointer;
   }
 
   .gold-btn:hover {
-    opacity: 0.92;
-    transform: scale(1.01);
-    box-shadow: 0 6px 22px rgba(184, 134, 11, 0.4);
+    background: #F5E99B;
   }
 
   .input-field {
@@ -188,14 +159,11 @@ body {
   }
 
   .nav-bar {
-    background: rgba(10, 21, 37, 0.92);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    background: #0A1525;
     border-bottom: 1px solid rgba(22, 39, 68, 0.6);
     position: sticky;
     top: 0;
     z-index: 50;
-    box-shadow: 0 2px 20px rgba(0, 0, 0, 0.5);
   }
 
   .badge {
@@ -207,17 +175,5 @@ body {
     letter-spacing: 0.07em;
     display: inline-flex;
     align-items: center;
-  }
-
-  .badge-income {
-    background: rgba(52, 211, 153, 0.1);
-    color: #34D399;
-    border: 1px solid rgba(52, 211, 153, 0.2);
-  }
-
-  .badge-expense {
-    background: rgba(248, 113, 113, 0.1);
-    color: #F87171;
-    border: 1px solid rgba(248, 113, 113, 0.2);
   }
 }

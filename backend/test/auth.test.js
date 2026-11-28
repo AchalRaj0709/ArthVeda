@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
-import { registerUser, loginUser, updateProfile } from '../controllers/authController.js';
+import { registerUser, loginUser, migrateSession, updateProfile } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
 const response = () => ({
@@ -55,6 +55,26 @@ test('protected routes accept the session cookie', async () => {
         await protect(req, response(), () => { nextCalled = true; });
         assert.equal(nextCalled, true);
         assert.equal(req.user, user);
+    } finally {
+        User.findById = original;
+    }
+});
+
+test('legacy bearer session migrates to a cookie even when an old cookie is invalid', async () => {
+    const original = User.findById;
+    const user = { id: '507f1f77bcf86cd799439011', name: 'Test', email: 'test@example.com' };
+    User.findById = () => ({ select: async () => user });
+    process.env.JWT_SECRET ??= 'test-secret';
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET);
+    try {
+        const req = { headers: { cookie: 'arthveda_session=invalid', authorization: `Bearer ${token}` } };
+        const res = response();
+        await protect(req, res, () => migrateSession(req, res));
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.cookieValue.name, 'arthveda_session');
+        assert.equal(res.cookieValue.options.httpOnly, true);
+        assert.equal(res.body.email, user.email);
+        assert.equal(res.body.token, undefined);
     } finally {
         User.findById = original;
     }

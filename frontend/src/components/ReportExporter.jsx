@@ -3,11 +3,10 @@ import { TransactionContext } from '../context/TransactionContext';
 import { InsightsContext } from '../context/InsightsContext';
 import { AuthContext } from '../context/AuthContext';
 import { FileDown, FileText, Loader2, CheckCircle } from 'lucide-react';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import Papa from 'papaparse';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
-const fmt = (n) => `Rs. ${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
+const fmt = (n) => `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
 const BtnIcon = ({ status }) => {
@@ -31,19 +30,23 @@ const downloadBlob = (blob, filename) => {
 const exportCSV = (transactions) => {
     const header = ['Date', 'Description', 'Category', 'Type', 'Amount'];
     const rows = transactions.map(t => [
-        fmtDate(t.date),
-        `"${t.text}"`,
+        new Date(t.date).toISOString().slice(0, 10),
+        t.text,
         t.category,
         t.type.charAt(0).toUpperCase() + t.type.slice(1),
         Math.abs(t.amount).toFixed(2)
     ]);
-    const csvContent = [header, ...rows].map(r => r.join(',')).join('\n');
+    const csvContent = Papa.unparse({ fields: header, data: rows }, { escapeFormulae: true });
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     downloadBlob(blob, `ArthVeda_Transactions_${new Date().toLocaleDateString('en-IN').replace(/\//g, '-')}.csv`);
 };
 
 // ── PDF export ─────────────────────────────────────────────────────────────────
-const exportPDF = (transactions, insights, userName) => {
+const exportPDF = async (transactions, insights, userName) => {
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const logoColor = [184, 134, 11];
     const darkNavy = [6, 13, 24];
@@ -111,7 +114,7 @@ const exportPDF = (transactions, insights, userName) => {
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...logoColor);
-        doc.text('AI Recommendations', 14, cursor + 6);
+        doc.text('Spending Tips', 14, cursor + 6);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(50, 50, 80);
@@ -158,23 +161,19 @@ const ReportExporter = () => {
     const { user } = useContext(AuthContext);
     const [csvStatus, setCsvStatus] = useState('idle'); // idle | loading | done
     const [pdfStatus, setPdfStatus] = useState('idle');
+    const [exportError, setExportError] = useState('');
 
-    const handleCSV = () => {
-        setCsvStatus('loading');
-        setTimeout(() => {
-            exportCSV(transactions);
-            setCsvStatus('done');
-            setTimeout(() => setCsvStatus('idle'), 2500);
-        }, 400);
-    };
-
-    const handlePDF = () => {
-        setPdfStatus('loading');
-        setTimeout(() => {
-            exportPDF(transactions, insights, user?.name || 'User');
-            setPdfStatus('done');
-            setTimeout(() => setPdfStatus('idle'), 2500);
-        }, 400);
+    const downloadReport = async (exportReport, setStatus) => {
+        setStatus('loading');
+        setExportError('');
+        try {
+            await exportReport();
+            setStatus('done');
+            setTimeout(() => setStatus('idle'), 2500);
+        } catch {
+            setStatus('idle');
+            setExportError('The report could not be downloaded. Please try again.');
+        }
     };
 
     return (
@@ -192,7 +191,7 @@ const ReportExporter = () => {
             <div className="flex flex-col sm:flex-row gap-4">
                 {/* CSV */}
                 <button
-                    onClick={handleCSV}
+                    onClick={() => downloadReport(() => exportCSV(transactions), setCsvStatus)}
                     disabled={csvStatus !== 'idle' || transactions.length === 0}
                     className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-navy-600/60 bg-navy-800/60 hover:border-gold-600/50 hover:bg-navy-700/60 text-slate-200 font-semibold text-sm transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
@@ -202,7 +201,7 @@ const ReportExporter = () => {
 
                 {/* PDF */}
                 <button
-                    onClick={handlePDF}
+                    onClick={() => downloadReport(() => exportPDF(transactions, insights, user?.name || 'User'), setPdfStatus)}
                     disabled={pdfStatus !== 'idle' || transactions.length === 0}
                     className="flex-1 flex items-center justify-center gap-2 px-5 py-3 rounded-xl gold-btn text-sm"
                 >
@@ -211,8 +210,10 @@ const ReportExporter = () => {
                 </button>
             </div>
 
+            {exportError && <p role="alert" className="mt-3 text-sm text-rose-300">{exportError}</p>}
+
             <p className="text-xs text-slate-600 mt-4 text-center">
-                Your report includes transaction history, financial summary, and AI recommendations.
+                Your report includes transaction history, financial summary, and spending tips.
             </p>
         </div>
     );

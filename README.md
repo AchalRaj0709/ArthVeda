@@ -1,262 +1,84 @@
-# ₹ ArthVeda — Personal Finance Intelligence Platform
+# ₹ ArthVeda
 
-> **Track Today, Thrive Tomorrow**  
-> A full-stack, AI-powered personal finance dashboard built with React, Node.js, and MongoDB.
+ArthVeda is a personal finance dashboard built with React, Express, and MongoDB. Use it to track income and expenses in rupees, set category budgets, and review what changed from month to month.
 
----
+## Features
 
-## ✨ Features
+- Sign in with an HTTP-only session cookie, complete a financial profile, and explore a shared demo with synthetic data.
+- Record transactions, search the monthly ledger, and correct categories. Import up to 500 CSV rows after previewing dates, amounts, and categories.
+- Compare monthly spending and category budgets. View rules-based spending tips and a seven-day estimate based on recorded cash flow.
+- Export the selected month as CSV or PDF. Generate an optional Gemini review with links to supporting transactions.
 
-### 💎 Premium UI
-- Royal navy & gold color palette with glassmorphism design
-- Animated floating orb background
-- Fully responsive layout — mobile to desktop
-- Smooth CSS transitions & micro-animations
-- Custom AV monogram logo with gold gradient
+## Run locally
 
-### 🔐 Authentication
-- Secure user registration & login with JWT
-- Bcrypt-hashed passwords
-- Protected routes (redirect unauthorized users)
-- Persistent session via an HTTP-only cookie
+Use Node.js 22.12 or newer, npm, and a MongoDB connection. Open a terminal in the repository root.
 
-### 📊 Smart Transaction System
-- Add income or expense transactions with auto-categorization
-- Categories: Food & Dining, Transportation, Shopping, Entertainment, etc.
-- Delete transactions in one click
-- Live-updating net balance, income, and expense stats
-
-### 🤖 AI Financial Intelligence
-- **Financial Health Score** (0-100) — dynamically computed from your savings rate, with color-coded radial chart (🟢 80+, 🟡 50–80, 🔴 <50)
-- **AI Recommendations** — personalized tips based on your spending patterns
-- **Anomaly Detection** — flags unusual transactions (over 50% of income, or 40% of all expenses)
-
-### 📈 Data Visualizations
-- **Bar Chart** — daily income vs expense for the last 7 days (Recharts)
-- **Pie Chart** — expense breakdown by category (Recharts)
-
-### 📄 Reports & Export
-- **Export PDF** — branded report with summary, AI insights, and transaction table (jsPDF + AutoTable)
-- **Export CSV** — all transactions as a clean spreadsheet
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 19, Vite 7, Tailwind CSS 3 |
-| **State & Routing** | React Context API, React Router v7 |
-| **Charts** | Recharts |
-| **Icons** | Lucide React |
-| **PDF / CSV** | jsPDF, jsPDF-AutoTable, PapaParse |
-| **Backend** | Node.js, Express 5 |
-| **Database** | MongoDB, Mongoose 9 |
-| **Auth** | JSON Web Tokens (JWT), Bcrypt |
-| **CORS** | cors (npm) |
-| **Config** | dotenv |
-
----
-
-## 📁 Project Structure
-
-```
-ArthVeda/
-├── backend/
-│   ├── config/
-│   │   └── db.js                  # MongoDB connection
-│   ├── controllers/
-│   │   ├── authController.js      # Register / Login logic
-│   │   ├── transactionController.js  # CRUD + auto-categorization
-│   │   └── insightsController.js  # Health score & anomaly engine
-│   ├── middleware/
-│   │   └── authMiddleware.js      # JWT protect middleware
-│   ├── models/
-│   │   ├── User.js                # User schema (Mongoose)
-│   │   └── Transaction.js         # Transaction schema
-│   ├── routes/
-│   │   ├── authRoutes.js
-│   │   ├── transactionRoutes.js
-│   │   └── insightsRoutes.js
-│   ├── server.js                  # Express app entry
-│   └── .env                       # Environment variables
-│
-└── frontend/
-    ├── public/
-    │   └── logo-generated.svg     # AV Monogram logo
-    └── src/
-        ├── components/
-        │   ├── BackgroundEffect.jsx   # Animated orb background
-        │   ├── AddTransaction.jsx     # Transaction form
-        │   ├── TransactionList.jsx    # Transaction history
-        │   ├── InsightsPanel.jsx      # AI Health Score + Recommendations
-        │   ├── ReportExporter.jsx     # PDF & CSV export
-        │   ├── CategoryPieChart.jsx   # Recharts Pie Chart
-        │   └── IncomeExpenseBarGraph.jsx  # Recharts Bar Chart
-        ├── context/
-        │   ├── AuthContext.jsx        # User auth state
-        │   ├── TransactionContext.jsx # Transaction state
-        │   └── InsightsContext.jsx    # AI insights state
-        ├── pages/
-        │   ├── Login.jsx
-        │   ├── Register.jsx
-        │   └── Dashboard.jsx
-        ├── App.jsx
-        ├── main.jsx
-        └── index.css                  # Global styles + component classes
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
----
+For a new setup, copy [backend/.env.example](backend/.env.example) to `backend/.env`. Set `MONGO_URI` to your database connection string and `JWT_SECRET` to a long random value. The default local backend port is `5000`.
 
-## 🚀 Getting Started
+Start the backend and frontend in separate terminals.
 
-### Prerequisites
-- Node.js >= 18
-- MongoDB (local or [MongoDB Atlas](https://www.mongodb.com/cloud/atlas))
-- npm
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/yourusername/arthveda.git
-cd arthveda
+```sh
+npm --prefix backend start
+npm --prefix frontend run dev
 ```
 
-### 2. Setup the Backend
+Open [http://localhost:5173](http://localhost:5173). Vite forwards `/api` requests to the local backend.
 
-```bash
-cd backend
-npm install
-```
+### Demo data
 
-Create a `.env` file in `/backend`:
+Select **Use demo login** to fill the demo credentials, then sign in. The shared account has a sample profile, category budgets, and transactions for the current and previous two months. Use synthetic data in this account.
+
+To replace the demo profile, budgets, and transaction history in the configured database, run `npm --prefix backend run seed:demo -- --reset`. This deletes records added by demo visitors and requires a MongoDB replica set or sharded cluster so the replacement can be committed together.
+
+### Enable Gemini
+
+Create a key in [Google AI Studio](https://aistudio.google.com/api-keys). Add these values to `backend/.env` and restart the backend.
+
 ```env
-PORT=5000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_super_secret_key
+AI_REVIEW_ENABLED=true
+GEMINI_API_KEY=your_key_here
 ```
 
-Start the backend:
-```bash
-node server.js
+`GEMINI_MODEL` is optional and defaults to `gemini-2.5-flash`. Keep the actual key in the backend environment.
+
+In production, the [Vercel rewrites](frontend/vercel.json) forward API calls to the `arthveda-backend` Render service. Add the same two variables in **Render Dashboard → arthveda-backend → Environment**. Choose **Save, rebuild, and deploy** to apply them and deploy the current code. [Render setup instructions](https://render.com/docs/configure-environment-variables)
+
+Review sends the selected month's totals and up to 200 transactions to Gemini only when requested. Category suggestions send up to 30 descriptions only when requested. Use synthetic data for the free tier, since Google may use submitted data to improve its products. [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing)
+
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `frontend/src/pages/` | Sign in, registration, onboarding, and dashboard |
+| `frontend/src/components/` | Ledger, reports, charts, budgets, statement import, and AI review |
+| `backend/routes/` and `backend/controllers/` | Express APIs for authentication, transactions, budgets, insights, and review |
+| `backend/models/` | Mongoose user, transaction, and budget schemas |
+| `backend/scripts/seedDemo.js` | Demo data generation and reset |
+| `backend/test/` | Backend regression tests |
+
+Protected API routes require a session cookie or supported legacy Bearer token.
+
+| API | Operations |
+| --- | --- |
+| `/api/auth` | Register, sign in, sign out, read and update profile |
+| `/api/transactions` | List, add, update, delete, and import transactions |
+| `/api/budgets` | List, save, and delete category budgets |
+| `/api/insights` | Legacy rules-based insights API |
+| `/api/review` | Check AI availability, review a month, and suggest import categories |
+
+## Checks
+
+```sh
+npm --prefix backend test
+npm --prefix frontend run lint
+npm --prefix frontend run build
 ```
 
-### 3. Setup the Frontend
+## License
 
-```bash
-cd ../frontend
-npm install
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173) in your browser.
-
-The backend creates a demo account on its first successful database connection:
-`achal@gmail.com` / `achal`. This shared account is for demonstration only; do not enter private financial data into it.
-
----
-
-## 🌐 API Endpoints
-
-### Auth
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/register` | Register a new user |
-| POST | `/api/auth/login` | Login and receive an HTTP-only session cookie |
-| POST | `/api/auth/logout` | Clear the session cookie |
-
-### Transactions *(Protected — requires a session cookie or Bearer token)*
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/transactions` | Get all transactions for user |
-| POST | `/api/transactions` | Add a new transaction |
-| DELETE | `/api/transactions/:id` | Delete a transaction |
-
-### Insights *(Protected)*
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/insights` | Get health score, anomalies & recommendations |
-
----
-
-## 🤖 AI Intelligence Logic
-
-### Financial Health Score
-Computed from your **savings rate** = `(income - expense) / income × 100`:
-
-| Score | Rating | Message |
-|---|---|---|
-| 80 – 100 | 🟢 Excellent | "Phenomenal savings rate" |
-| 60 – 79 | 🟡 Good | "Saving a healthy portion" |
-| 40 – 59 | 🟡 Caution | "Expenses very close to income" |
-| 0 – 39 | 🔴 Critical | "Spending more than earning" |
-
-### Anomaly Detection
-Flags a transaction if:
-- It exceeds **50% of total income** (unusually large single expense)
-- It exceeds **40% of all expenses** combined (dominant category spending)
-
-### Smart Recommendations
-Context-aware tips when:
-- Food & Dining > 20% of income → Suggests cooking at home
-- Shopping > 25% of income → Suggests a no-buy challenge
-- Savings rate < 20% → Recommends the 50/30/20 rule
-
----
-
-## 📄 Report Exports
-
-### PDF Report includes:
-- Branded dark-navy header (ArthVeda name + tagline)
-- Summary block: Net Balance, Income, Expenses, Savings Rate, Health Score
-- AI Recommendations section
-- Full transaction table with alternating rows
-
-### CSV Report includes:
-- Date, Description, Category, Type, Amount for every transaction
-
----
-
-## 🎨 Design System
-
-| Token | Value |
-|---|---|
-| Background | `#060D18` (Navy 950) |
-| Card Background | `rgba(15, 30, 53, 0.65)` |
-| Gold Primary | `#E6C371` |
-| Gold Dark | `#B8860B` |
-| Text Primary | `#E8F0FF` |
-| Text Muted | `#6878A0` |
-| Income Green | `#34D399` |
-| Expense Red | `#F87171` |
-| Font | Inter (Google Fonts) |
-
----
-
-## 📸 Screenshots
-
-| Login Page | Dashboard |
-|---|---|
-| Two-panel layout with AV monogram logo | Stats, AI Insights, Charts & Transactions |
-
----
-
-## 🚧 Roadmap
-
-- [ ] Full backend ↔ frontend API integration (currently using local state)
-- [ ] Budget goal setting with progress tracking
-- [ ] Monthly comparison reports
-- [ ] Bank statement import (PDF parsing)
-- [ ] Push notifications for unusual spending
-- [ ] Dark/Light mode toggle
-
----
-
-## 📝 License
-
-This project is licensed under the **ISC License**.
-
----
-
-<div align="center">
-  <strong>₹ ArthVeda</strong> — Built with ❤️ for smarter financial decisions.
-</div>
+ISC

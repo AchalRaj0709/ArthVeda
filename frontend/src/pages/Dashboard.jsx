@@ -1,7 +1,7 @@
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { TransactionContext } from '../context/TransactionContext';
-import { LogOut, TrendingUp, TrendingDown, Wallet, BarChart2, Briefcase, Target, IndianRupee } from 'lucide-react';
+import { LogOut, Plus, Briefcase, Target, IndianRupee } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import AddTransaction from '../components/AddTransaction';
 import TransactionList from '../components/TransactionList';
@@ -9,21 +9,12 @@ import CategoryPieChart from '../components/CategoryPieChart';
 import IncomeExpenseBarGraph from '../components/IncomeExpenseBarGraph';
 import InsightsPanel from '../components/InsightsPanel';
 import ReportExporter from '../components/ReportExporter';
-import PredictionCurve from '../components/PredictionCurve';
+import CalendarForecast from '../components/CalendarForecast';
 import DashboardSkeleton from '../components/DashboardSkeleton';
-
-const StatCard = ({ label, value, icon: Icon, valueClass, chipLabel, chipClass }) => (
-    <div className="glass-card p-6 flex flex-col gap-3 hover:border-gold-700/40 transition-all duration-300 group">
-        <div className="flex items-center justify-between">
-            <p className="text-slate-400 text-sm font-medium uppercase tracking-wider">{label}</p>
-            <div className="w-10 h-10 rounded-xl bg-navy-700/60 flex items-center justify-center group-hover:bg-gold-700/20 transition-colors">
-                <Icon size={18} className="text-gold-500" />
-            </div>
-        </div>
-        <p className={`text-3xl font-bold tracking-tight ${valueClass}`}>₹{value}</p>
-        {chipLabel && <span className={chipClass}>{chipLabel}</span>}
-    </div>
-);
+import StatementImport from '../components/StatementImport';
+import MonthlyOverview, { BudgetDetails } from '../components/MonthlyOverview';
+import useBudgets from '../hooks/useBudgets';
+import MonthlyReview from '../components/MonthlyReview';
 
 const ProfileCard = ({ user }) => {
     const savingsPercentage = user?.monthlySalary > 0
@@ -31,19 +22,19 @@ const ProfileCard = ({ user }) => {
         : 0;
 
     return (
-        <div className="glass-card p-6 hover:border-gold-700/40 transition-all duration-300">
+        <div className="glass-card p-6">
             <div className="flex items-center gap-2 mb-4">
                 <div className="w-8 h-8 rounded-lg bg-gold-700/20 flex items-center justify-center">
                     <Briefcase size={16} className="text-gold-500" />
                 </div>
-                <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Financial Profile</h3>
+                <h2 className="text-lg font-semibold text-slate-100">Financial profile</h2>
             </div>
 
             <div className="space-y-4">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <IndianRupee size={14} className="text-emerald-400" />
-                        <span className="text-slate-400 text-sm">Monthly Salary</span>
+                        <span className="text-slate-300 text-sm">Monthly salary</span>
                     </div>
                     <span className="text-emerald-400 font-bold">₹{(user?.monthlySalary || 0).toLocaleString()}</span>
                 </div>
@@ -51,7 +42,7 @@ const ProfileCard = ({ user }) => {
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <Target size={14} className="text-gold-500" />
-                        <span className="text-slate-400 text-sm">Savings Goal</span>
+                        <span className="text-slate-300 text-sm">Savings goal</span>
                     </div>
                     <span className="text-gold-500 font-bold">₹{(user?.savingsGoal || 0).toLocaleString()}</span>
                 </div>
@@ -60,7 +51,7 @@ const ProfileCard = ({ user }) => {
                     <div className="grid grid-cols-2 items-center gap-3">
                         <div className="flex min-w-0 items-center gap-2">
                             <Briefcase size={14} className="shrink-0 text-slate-400" />
-                            <span className="text-slate-400 text-sm">Occupation</span>
+                            <span className="text-slate-300 text-sm">Occupation</span>
                         </div>
                         <span className="min-w-0 break-words text-right text-slate-200 font-medium">{user.occupation}</span>
                     </div>
@@ -69,19 +60,17 @@ const ProfileCard = ({ user }) => {
                 {/* Savings ratio bar */}
                 <div className="pt-2 border-t border-navy-700/50">
                     <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs text-slate-500 uppercase tracking-wider">Savings Target</span>
+                        <span className="text-xs text-slate-300">Savings target</span>
                         <span className="text-xs font-bold" style={{ color: savingsPercentage >= 20 ? '#34D399' : '#FBBF24' }}>
                             {savingsPercentage}% of salary
                         </span>
                     </div>
                     <div className="w-full h-2 rounded-full bg-navy-800 overflow-hidden">
                         <div
-                            className="h-full rounded-full transition-all duration-700 ease-out"
+                            className="h-full rounded-full transition-[width] duration-200 ease-out"
                             style={{
                                 width: `${Math.min(savingsPercentage, 100)}%`,
-                                background: savingsPercentage >= 20
-                                    ? 'linear-gradient(90deg, #34D399, #10B981)'
-                                    : 'linear-gradient(90deg, #FBBF24, #F59E0B)'
+                                background: savingsPercentage >= 20 ? '#34D399' : '#FBBF24'
                             }}
                         />
                     </div>
@@ -93,10 +82,17 @@ const ProfileCard = ({ user }) => {
 
 const Dashboard = () => {
     const { user, logout, loading: authLoading } = useContext(AuthContext);
-    const { balance, income, expense, loading: txLoading } = useContext(TransactionContext);
+    const { selectedMonth, setSelectedMonth, loading: txLoading } = useContext(TransactionContext);
+    const { budgets, status: budgetStatus, saveBudget, deleteBudget } = useBudgets();
+    const [transactionQuery, setTransactionQuery] = useState('');
+    const [evidenceJump, setEvidenceJump] = useState(null);
     const navigate = useNavigate();
 
     const handleLogout = async () => { if (await logout()) navigate('/login'); };
+    const revealEvidence = transactionId => {
+        setTransactionQuery('');
+        setEvidenceJump({ transactionId });
+    };
 
     if (authLoading || txLoading) {
         return <DashboardSkeleton />;
@@ -111,7 +107,6 @@ const Dashboard = () => {
                         src="/logo-generated.svg"
                         alt="ArthVeda"
                         className="h-14 w-auto object-contain hidden sm:block"
-                        onError={(e) => { e.target.src = '/ArthVeda.png'; }}
                     />
                 </div>
 
@@ -122,6 +117,7 @@ const Dashboard = () => {
                     </div>
                     <button
                         onClick={handleLogout}
+                        aria-label="Logout"
                         className="flex items-center gap-2 bg-navy-800/60 hover:bg-rose-500/10 border border-navy-600/50 hover:border-rose-500/30 text-slate-400 hover:text-rose-400 px-4 py-2 rounded-xl transition-all duration-200 text-sm font-medium"
                     >
                         <LogOut size={16} />
@@ -130,80 +126,44 @@ const Dashboard = () => {
                 </div>
             </nav>
 
-            {/* Main Content */}
-            <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
-                {/* Header */}
-                <div className="flex items-center justify-between">
+            <main className="max-w-7xl mx-auto px-4 py-8 space-y-7 sm:px-6 sm:py-10">
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
                     <div>
-                        <h2 className="text-2xl font-bold text-slate-100">Financial Overview</h2>
-                        <p className="text-slate-500 text-sm mt-0.5">Your wealth at a glance</p>
+                        <h1 className="text-3xl font-semibold tracking-tight text-slate-100">Overview</h1>
+                        <p className="mt-1 text-sm text-slate-300">Your recorded money for the month.</p>
                     </div>
-                    <div className="text-right hidden sm:block">
-                        <p className="text-slate-500 text-xs uppercase tracking-widest">Today</p>
-                        <p className="text-slate-300 text-sm font-medium">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+                    <div className="flex flex-wrap items-end gap-3">
+                        <label className="text-xs font-medium text-slate-300">Month
+                            <input aria-label="Choose month" type="month" value={selectedMonth} onChange={event => { if (event.target.value) setSelectedMonth(event.target.value); }} className="input-field mt-1.5 min-h-11 w-auto px-3 py-2 text-sm" />
+                        </label>
+                        <a href="#new-transaction" className="gold-btn inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-300"><Plus size={17} aria-hidden="true" /> Add transaction</a>
                     </div>
                 </div>
 
-                {/* Stat Cards + Profile Card */}
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-                    <StatCard
-                        label="Net Balance"
-                        value={balance}
-                        icon={Wallet}
-                        valueClass="text-slate-100"
-                        chipLabel="Current balance"
-                        chipClass="badge bg-navy-700 text-slate-400 w-fit border border-navy-600/50"
-                    />
-                    <StatCard
-                        label="Total Income"
-                        value={income}
-                        icon={TrendingUp}
-                        valueClass="text-emerald-400"
-                        chipLabel="↑ This period"
-                        chipClass="badge-income w-fit"
-                    />
-                    <StatCard
-                        label="Total Expenses"
-                        value={expense}
-                        icon={TrendingDown}
-                        valueClass="text-rose-400"
-                        chipLabel="↓ This period"
-                        chipClass="badge-expense w-fit"
-                    />
+                <MonthlyOverview budgets={budgets} budgetStatus={budgetStatus} />
+
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+                    <div className="lg:col-span-3"><IncomeExpenseBarGraph /></div>
+                    <div className="lg:col-span-2"><CategoryPieChart /></div>
+                </div>
+
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+                    <BudgetDetails budgets={budgets} status={budgetStatus} saveBudget={saveBudget} deleteBudget={deleteBudget} />
                     <ProfileCard user={user} />
                 </div>
 
-                {/* AI Insights Panel */}
-                <div className="grid grid-cols-1 gap-5">
-                    <InsightsPanel />
-                </div>
-
-                {/* AI Prediction Curve */}
-                <div className="grid grid-cols-1 gap-5">
-                    <PredictionCurve />
-                </div>
-
-                {/* Charts */}
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
+                    <div className="flex flex-col gap-5 lg:col-span-2"><div id="new-transaction" className="scroll-mt-24"><AddTransaction /></div><ReportExporter /></div>
                     <div className="lg:col-span-3">
-                        <IncomeExpenseBarGraph />
-                    </div>
-                    <div className="lg:col-span-2">
-                        <CategoryPieChart />
+                        <TransactionList query={transactionQuery} onQueryChange={setTransactionQuery} evidenceJump={evidenceJump} />
                     </div>
                 </div>
 
-                {/* Transactions & Add */}
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-                    <div className="lg:col-span-2 flex flex-col gap-5">
-                        <AddTransaction />
-                        <ReportExporter />
-                    </div>
-                    <div className="lg:col-span-3">
-                        <TransactionList />
-                    </div>
-                </div>
-            </div>
+                <InsightsPanel />
+                <CalendarForecast />
+                <MonthlyReview onEvidenceClick={revealEvidence} />
+                <StatementImport />
+            </main>
         </div>
     );
 };

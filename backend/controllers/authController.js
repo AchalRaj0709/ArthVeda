@@ -100,6 +100,12 @@ const getUserProfile = async (req, res) => {
     res.status(200).json(publicProfile(req.user));
 };
 
+// Exchange a session stored by older frontend versions for an HTTP-only cookie.
+const migrateSession = (req, res) => {
+    startSession(res, req.user);
+    res.status(200).json(publicProfile(req.user));
+};
+
 const logoutUser = (req, res) => {
     const { path, sameSite, secure, httpOnly } = sessionCookie();
     res.clearCookie('arthveda_session', { path, sameSite, secure, httpOnly });
@@ -134,4 +140,4 @@ const updateProfile = async (req, res) => {
     }
 };
 
-export { registerUser, loginUser, logoutUser, getUserProfile, updateProfile };
+export { registerUser, loginUser, logoutUser, getUserProfile, migrateSession, updateProfile };

@@ -1,4 +1,5 @@
 import Transaction from '../models/Transaction.js';
+import { createHash } from 'node:crypto';
 
 // Simple heuristic auto-categorization based on keywords
 const autoCategorize = (text) => {
@@ -82,6 +83,33 @@ const addTransaction = async (req, res) => {
     }
 }
 
+const importTransactions = async (req, res) => {
+    const rows = req.body?.transactions;
+    if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) {
+        return res.status(400).json({ message: 'Import 1 to 500 transactions at a time.' });
+    }
+    const documents = [];
+    for (const row of rows) {
+        if (!row || typeof row !== 'object') return res.status(400).json({ message: 'Import contains an invalid row.' });
+        const date = new Date(row.date);
+        const amount = Number(row.amount);
+        if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== row.date || typeof row.text !== 'string' || !row.text.trim() || row.text.length > 200 || !['income', 'expense'].includes(row.type) || !Number.isFinite(amount) || amount < 0.01) {
+            return res.status(400).json({ message: 'Each row needs a description, valid date, positive amount, and type.' });
+        }
+        const text = row.text.trim();
+        const importKey = createHash('sha256').update(JSON.stringify([req.user.id, date.toISOString().slice(0, 10), text.toLowerCase(), amount, row.type])).digest('hex');
+        documents.push({ user: req.user.id, text, amount, type: row.type, date, category: typeof row.category === 'string' && row.category.trim() ? row.category.trim() : autoCategorize(text), importKey });
+    }
+    try {
+        const writes = documents.map(document => ({ updateOne: { filter: { importKey: document.importKey }, update: { $setOnInsert: document }, upsert: true } }));
+        const result = await Transaction.bulkWrite(writes, { ordered: false });
+        return res.json({ imported: result.upsertedCount, duplicates: rows.length - result.upsertedCount });
+    } catch (error) {
+        console.error(error);
+        return res.status(500).json({ message: 'Import failed. Please try again.' });
+    }
+};
+
 // @desc    Update transaction
 // @route   PUT /api/transactions/:id
 // @access  Private
@@ -143,4 +171,4 @@ const deleteTransaction = async (req, res) => {
     }
 }
 
-export { getTransactions, addTransaction, deleteTransaction, updateTransaction };
+export { getTransactions, addTransaction, importTransactions, deleteTransaction, updateTransaction };

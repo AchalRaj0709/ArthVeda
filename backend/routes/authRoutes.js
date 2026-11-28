@@ -1,7 +1,7 @@
 import express from 'express';
 import mongoose from 'mongoose';
 const router = express.Router();
-import { registerUser, loginUser, logoutUser, getUserProfile, updateProfile } from '../controllers/authController.js';
+import { registerUser, loginUser, logoutUser, getUserProfile, migrateSession, updateProfile } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 
 const limitLogin = async (req, res, next) => {
@@ -24,6 +24,7 @@ const limitLogin = async (req, res, next) => {
 router.post('/register', registerUser);
 router.post('/login', limitLogin, loginUser);
 router.post('/logout', logoutUser);
+router.post('/session', protect, migrateSession);
 router.get('/profile', protect, getUserProfile);
 router.put('/profile', protect, updateProfile);
 

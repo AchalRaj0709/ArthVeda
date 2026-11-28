@@ -36,16 +36,8 @@ export default {
         sans: ['Inter', 'system-ui', 'sans-serif'],
       },
       backgroundImage: {
-        'gold-gradient': 'linear-gradient(135deg, #B8860B 0%, #E6C371 50%, #EDD26A 100%)',
         'navy-gradient': 'linear-gradient(135deg, #060D18 0%, #0F1E35 100%)',
-        'card-gradient': 'linear-gradient(135deg, rgba(15,30,53,0.8) 0%, rgba(22,39,68,0.8) 100%)',
       },
-      boxShadow: {
-        'gold': '0 4px 15px rgba(184, 134, 11, 0.3)',
-        'gold-lg': '0 8px 30px rgba(184, 134, 11, 0.3)',
-        'navy': '0 8px 32px rgba(0, 0, 0, 0.5)',
-        'card': '0 2px 20px rgba(0, 0, 0, 0.4)',
-      }
     },
   },
   plugins: [],

@@ -4,7 +4,7 @@ import User from '../models/User.js';
 // Protect routes
 const protect = async (req, res, next) => {
     const cookie = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith('arthveda_session='));
-    const token = cookie ? cookie.slice('arthveda_session='.length) : req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1] ?? (cookie ? cookie.slice('arthveda_session='.length) : null);
     if (token) {
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);

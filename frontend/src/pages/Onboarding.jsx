@@ -48,7 +48,6 @@ const Onboarding = () => {
                         src="/logo-generated.svg"
                         alt="ArthVeda"
                         className="w-full max-w-md mx-auto mb-8 drop-shadow-2xl"
-                        onError={(e) => { e.target.src = '/ArthVeda.png'; }}
                     />
                     <div className="mt-12 grid grid-cols-1 gap-4 text-left max-w-xs mx-auto">
                         {["Personalized financial insights", "Smart budget recommendations", "Goal-based savings tracking"].map(feat => (

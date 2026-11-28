@@ -5,24 +5,28 @@ import axios from 'axios';
 export const TransactionContext = createContext();
 
 export const TransactionProvider = ({ children }) => {
-    const [transactions, setTransactions] = useState([]);
+    const [allTransactions, setAllTransactions] = useState([]);
+    const [selectedMonth, setSelectedMonth] = useState(() => {
+        const today = new Date();
+        return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    });
     const [loading, setLoading] = useState(true);
-    const { user, authHeader } = useContext(AuthContext);
+    const { user } = useContext(AuthContext);
 
     // Fetch transactions whenever user changes
     useEffect(() => {
         const fetchTransactions = async () => {
-            if (!user?.token) {
-                setTransactions([]);
+            if (!user) {
+                setAllTransactions([]);
                 setLoading(false);
                 return;
             }
             try {
-                const { data } = await axios.get('/api/transactions', authHeader());
-                setTransactions(data.data || []);
+                const { data } = await axios.get('/api/transactions');
+                setAllTransactions(data.data || []);
             } catch (error) {
                 console.error('Error fetching transactions:', error.response?.data?.message || error.message);
-                setTransactions([]);
+                setAllTransactions([]);
             } finally {
                 setLoading(false);
             }
@@ -33,8 +37,8 @@ export const TransactionProvider = ({ children }) => {
     // Add transaction
     const addTransaction = async (transaction) => {
         try {
-            const { data } = await axios.post('/api/transactions', transaction, authHeader());
-            setTransactions(prev => [data.data, ...prev]);
+            const { data } = await axios.post('/api/transactions', transaction);
+            setAllTransactions(prev => [data.data, ...prev]);
             return true;
         } catch (error) {
             console.error('Error adding transaction:', error.response?.data?.message || error.message);
@@ -45,22 +49,42 @@ export const TransactionProvider = ({ children }) => {
     // Delete transaction
     const deleteTransaction = async (id) => {
         try {
-            await axios.delete(`/api/transactions/${id}`, authHeader());
-            setTransactions(prev => prev.filter(t => t._id !== id));
+            await axios.delete(`/api/transactions/${id}`);
+            setAllTransactions(prev => prev.filter(t => t._id !== id));
         } catch (error) {
             console.error('Error deleting transaction:', error.response?.data?.message || error.message);
         }
     };
 
-    const amounts = transactions.map(t => t.type === 'income' ? t.amount : -t.amount);
-    const balance = amounts.reduce((acc, item) => acc + item, 0).toFixed(2);
-    const income = amounts.filter(i => i > 0).reduce((acc, i) => acc + i, 0).toFixed(2);
-    const expense = (amounts.filter(i => i < 0).reduce((acc, i) => acc + i, 0) * -1).toFixed(2);
+    const updateTransaction = async (id, changes) => {
+        try {
+            const { data } = await axios.put(`/api/transactions/${id}`, changes);
+            setAllTransactions(prev => prev.map(t => t._id === id ? data.data : t));
+            return true;
+        } catch (error) {
+            console.error('Error updating transaction:', error.response?.data?.message || error.message);
+            return false;
+        }
+    };
+
+    const importTransactions = async (rows) => {
+        const totals = { imported: 0, duplicates: 0 };
+        for (let i = 0; i < rows.length; i += 500) {
+            const { data } = await axios.post('/api/transactions/import', { transactions: rows.slice(i, i + 500) });
+            totals.imported += data.imported;
+            totals.duplicates += data.duplicates;
+        }
+        const { data } = await axios.get('/api/transactions');
+        setAllTransactions(data.data || []);
+        return totals;
+    };
+
+    const transactions = allTransactions.filter(t => new Date(t.date).toISOString().slice(0, 7) === selectedMonth);
 
     return (
         <TransactionContext.Provider value={{
-            transactions, balance, income, expense, loading,
-            addTransaction, deleteTransaction
+            transactions, allTransactions, selectedMonth, setSelectedMonth, loading,
+            addTransaction, deleteTransaction, updateTransaction, importTransactions
         }}>
             {children}
         </TransactionContext.Provider>

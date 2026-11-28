@@ -3,57 +3,67 @@ import axios from 'axios';
 
 export const AuthContext = createContext();
 
-// Read user from localStorage synchronously (runs once at module init)
-const getStoredUser = () => {
+const legacyToken = () => {
     try {
-        const raw = localStorage.getItem('user');
-        return raw ? JSON.parse(raw) : null;
+        return JSON.parse(localStorage.getItem('user'))?.token ?? null;
     } catch {
         return null;
     }
 };
 
 export const AuthProvider = ({ children }) => {
-    // Initialise from localStorage immediately — prevents flash-redirect to login on refresh
-    const [user, setUser] = useState(getStoredUser);
+    const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [sessionError, setSessionError] = useState(false);
 
-    // Helper — always reads the latest token from state
-    const authHeader = (currentUser) => {
-        const token = currentUser?.token ?? user?.token;
-        return token ? { headers: { Authorization: `Bearer ${token}` } } : {};
+    const restoreSession = async isActive => {
+        setLoading(true);
+        setSessionError(false);
+        const oldToken = legacyToken();
+        for (let attempt = 0; attempt < 4; attempt++) {
+            try {
+                let data;
+                try {
+                    ({ data } = await axios.get('/api/auth/profile', { timeout: 20000 }));
+                } catch (error) {
+                    if (!oldToken || ![401, 403].includes(error.response?.status)) throw error;
+                    ({ data } = await axios.post('/api/auth/session', {}, {
+                        headers: { Authorization: `Bearer ${oldToken}` },
+                        timeout: 20000,
+                    }));
+                }
+                if (isActive()) {
+                    localStorage.removeItem('user');
+                    setUser(data);
+                    setLoading(false);
+                }
+                return;
+            } catch (error) {
+                if (!isActive()) return;
+                if (error.response?.status === 401 || error.response?.status === 403) {
+                    localStorage.removeItem('user');
+                    setUser(null);
+                    setLoading(false);
+                    return;
+                }
+                if (attempt === 3) {
+                    setSessionError(true);
+                    setLoading(false);
+                    return;
+                }
+                await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt));
+            }
+        }
     };
 
-    // On mount: verify the stored token is still valid with the backend
     useEffect(() => {
-        const restoreSession = async () => {
-            const stored = getStoredUser();
-            if (!stored?.token) {
-                setLoading(false);
-                return;
-            }
-            try {
-                const { data } = await axios.get('/api/auth/profile', {
-                    headers: { Authorization: `Bearer ${stored.token}` }
-                });
-                // Merge fresh profile data but keep the token
-                const refreshed = { ...data, token: stored.token };
-                setUser(refreshed);
-                localStorage.setItem('user', JSON.stringify(refreshed));
-            } catch {
-                // Token expired or invalid — log out silently
-                setUser(null);
-                localStorage.removeItem('user');
-            } finally {
-                setLoading(false);
-            }
-        };
-        restoreSession();
+        let active = true;
+        restoreSession(() => active);
+        return () => { active = false; };
     }, []);
 
     const saveUser = (data) => {
         setUser(data);
-        localStorage.setItem('user', JSON.stringify(data));
     };
 
     // Login
@@ -83,9 +93,8 @@ export const AuthProvider = ({ children }) => {
     // Update Financial Profile (onboarding)
     const updateProfile = async (profileData) => {
         try {
-            const { data } = await axios.put('/api/auth/profile', profileData, authHeader());
-            const updated = { ...data, token: user?.token };
-            saveUser(updated);
+            const { data } = await axios.put('/api/auth/profile', profileData);
+            saveUser(data);
             return true;
         } catch (error) {
             console.error('Profile Update Error:', error.response?.data?.message || error.message);
@@ -94,14 +103,28 @@ export const AuthProvider = ({ children }) => {
     };
 
     // Logout
-    const logout = () => {
-        setUser(null);
-        localStorage.removeItem('user');
+    const logout = async () => {
+        try {
+            await axios.post('/api/auth/logout');
+            setUser(null);
+            return true;
+        } catch (error) {
+            console.error('Logout Error:', error.response?.data?.message || error.message);
+            return false;
+        }
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, authHeader, login, register, logout, updateProfile }}>
-            {!loading && children}
+        <AuthContext.Provider value={{ user, loading, sessionError, login, register, logout, updateProfile }}>
+            {loading ? (
+                <div className="min-h-screen flex items-center justify-center bg-navy-950 text-slate-300" role="status">Restoring your session…</div>
+            ) : sessionError ? (
+                <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-navy-950 px-6 text-center">
+                    <h1 className="text-xl font-bold text-slate-100">Could not reach ArthVeda</h1>
+                    <p className="text-slate-400">Your session has not been cleared. Try again when the server is available.</p>
+                    <button type="button" onClick={() => restoreSession(() => true)} className="gold-btn px-5 py-3">Retry connection</button>
+                </div>
+            ) : children}
         </AuthContext.Provider>
     );
 };

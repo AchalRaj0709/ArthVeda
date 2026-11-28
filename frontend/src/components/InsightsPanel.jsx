@@ -57,7 +57,7 @@ const InsightsPanel = () => {
                         <div className="w-6 h-6 rounded bg-gold-500/10 flex items-center justify-center">
                             <Lightbulb size={14} className="text-gold-500" />
                         </div>
-                        <h4 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">AI Recommendations</h4>
+                        <h4 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Spending tips</h4>
                     </div>
 
                     {recommendations.length === 0 ? (

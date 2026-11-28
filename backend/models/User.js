@@ -35,6 +35,8 @@ const userSchema = new mongoose.Schema({
         type: Boolean,
         default: false
     },
+    demoSeededAt: Date,
+    demoSeedVersion: Number,
 }, {
     timestamps: true
 });

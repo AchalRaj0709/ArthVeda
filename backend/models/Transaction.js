@@ -28,6 +28,11 @@ const transactionSchema = new mongoose.Schema({
     date: {
         type: Date,
         default: Date.now
+    },
+    importKey: {
+        type: String,
+        unique: true,
+        sparse: true
     }
 }, {
     timestamps: true,

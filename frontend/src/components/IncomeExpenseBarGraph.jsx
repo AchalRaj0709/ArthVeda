@@ -8,13 +8,13 @@ const IncomeExpenseBarGraph = () => {
 
     const grouped = transactions.reduce((acc, t) => {
         const d = new Date(t.date);
-        const key = `${d.getDate()}/${d.getMonth() + 1}`;
+        const key = `Week ${Math.ceil(d.getUTCDate() / 7)}`;
         if (!acc[key]) acc[key] = { name: key, income: 0, expense: 0 };
         if (t.type === 'income') acc[key].income += t.amount;
         else acc[key].expense += t.amount;
         return acc;
     }, {});
-    const data = Object.values(grouped).slice(-7);
+    const data = Object.values(grouped).sort((a, b) => Number(a.name.slice(5)) - Number(b.name.slice(5)));
 
     return (
         <div className="glass-card p-6 h-full">
@@ -23,7 +23,7 @@ const IncomeExpenseBarGraph = () => {
                     <BarChart2 size={16} className="text-gold-500" />
                 </div>
                 <h3 className="text-lg font-bold text-slate-100">Income vs Expense</h3>
-                <span className="ml-auto text-xs text-slate-500">Last 7 days</span>
+                <span className="ml-auto text-xs text-slate-500">Selected month</span>
             </div>
 
             {data.length === 0 ? (
