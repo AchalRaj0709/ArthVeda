@@ -25,6 +25,12 @@ const OnboardingRoute = ({ children }) => {
   return children;
 };
 
+const HomeRedirect = () => {
+  const { user, loading } = useContext(AuthContext);
+  if (loading) return null;
+  return <Navigate to={!user ? '/login' : user.isProfileComplete ? '/dashboard' : '/onboarding'} replace />;
+};
+
 function App() {
   return (
     <Router>
@@ -32,7 +38,7 @@ function App() {
         <BackgroundEffect />
         <div style={{ position: 'relative', zIndex: 1 }}>
           <Routes>
-            <Route path="/" element={<Navigate to="/login" replace />} />
+            <Route path="/" element={<HomeRedirect />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route
@@ -51,6 +57,7 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="*" element={<HomeRedirect />} />
           </Routes>
         </div>
       </div>

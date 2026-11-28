@@ -15,6 +15,7 @@ const Register = () => {
         e.preventDefault();
         setError('');
         if (!name || !email || !password) return setError('Please fill in all fields');
+        if (password.length < 8) return setError('Password must be at least 8 characters');
         const success = await register(name, email, password);
         if (success) navigate('/dashboard');
         else setError('Registration failed. Try again.');

@@ -12,16 +12,22 @@ const AddTransaction = () => {
     const [amount, setAmount] = useState('');
     const [type, setType] = useState('expense');
     const [category, setCategory] = useState('');
+    const [error, setError] = useState('');
     const { addTransaction } = useContext(TransactionContext);
 
-    const onSubmit = (e) => {
+    const onSubmit = async (e) => {
         e.preventDefault();
         if (!text || !amount) return;
-        addTransaction({ text, amount: +amount, type, category: category || 'Uncategorized' });
-        setText('');
-        setAmount('');
-        setType('expense');
-        setCategory('');
+        setError('');
+        const success = await addTransaction({ text, amount: +amount, type, category: category || 'Uncategorized' });
+        if (success) {
+            setText('');
+            setAmount('');
+            setType('expense');
+            setCategory('');
+        } else {
+            setError('Failed to add transaction. Please try again.');
+        }
     };
 
     return (
@@ -98,6 +104,9 @@ const AddTransaction = () => {
                     </div>
                 </div>
 
+                {error && (
+                    <p className="text-rose-400 text-xs text-center mt-1">{error}</p>
+                )}
                 <button type="submit" className="gold-btn w-full flex items-center justify-center gap-2 py-3 text-sm mt-2">
                     <PlusCircle size={16} />
                     Add Transaction

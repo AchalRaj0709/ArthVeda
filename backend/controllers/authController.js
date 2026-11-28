@@ -8,14 +8,40 @@ const generateToken = (id) => {
     });
 };
 
+const sessionCookie = () => ({
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/api',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+});
+
+const startSession = (res, user) => {
+    res.cookie('arthveda_session', generateToken(user._id ?? user.id), sessionCookie());
+};
+
+const publicProfile = (user) => ({
+    _id: user.id,
+    name: user.name,
+    email: user.email,
+    isProfileComplete: user.isProfileComplete,
+    monthlySalary: user.monthlySalary,
+    savingsGoal: user.savingsGoal,
+    occupation: user.occupation,
+    currency: user.currency,
+});
+
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
 const registerUser = async (req, res) => {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim() || !password) {
         return res.status(400).json({ message: 'Please add all fields' });
+    }
+    if (typeof password !== 'string' || password.length < 8) {
+        return res.status(400).json({ message: 'Password must be at least 8 characters' });
     }
 
     try {
@@ -32,22 +58,14 @@ const registerUser = async (req, res) => {
         });
 
         if (user) {
-            res.status(201).json({
-                _id: user.id,
-                name: user.name,
-                email: user.email,
-                isProfileComplete: user.isProfileComplete,
-                monthlySalary: user.monthlySalary,
-                savingsGoal: user.savingsGoal,
-                occupation: user.occupation,
-                currency: user.currency,
-                token: generateToken(user._id),
-            });
+            startSession(res, user);
+            res.status(201).json(publicProfile(user));
         } else {
             res.status(400).json({ message: 'Invalid user data' });
         }
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Internal server error' });
     }
 };
 
@@ -56,27 +74,22 @@ const registerUser = async (req, res) => {
 // @access  Public
 const loginUser = async (req, res) => {
     const { email, password } = req.body;
+    if (typeof email !== 'string' || typeof password !== 'string') {
+        return res.status(400).json({ message: 'Email and password are required' });
+    }
 
     try {
         const user = await User.findOne({ email });
 
         if (user && (await user.matchPassword(password))) {
-            res.json({
-                _id: user.id,
-                name: user.name,
-                email: user.email,
-                isProfileComplete: user.isProfileComplete,
-                monthlySalary: user.monthlySalary,
-                savingsGoal: user.savingsGoal,
-                occupation: user.occupation,
-                currency: user.currency,
-                token: generateToken(user._id),
-            });
+            startSession(res, user);
+            res.json(publicProfile(user));
         } else {
             res.status(401).json({ message: 'Invalid credentials' });
         }
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Internal server error' });
     }
 };
 
@@ -84,7 +97,13 @@ const loginUser = async (req, res) => {
 // @route   GET /api/auth/profile
 // @access  Private
 const getUserProfile = async (req, res) => {
-    res.status(200).json(req.user);
+    res.status(200).json(publicProfile(req.user));
+};
+
+const logoutUser = (req, res) => {
+    const { path, sameSite, secure, httpOnly } = sessionCookie();
+    res.clearCookie('arthveda_session', { path, sameSite, secure, httpOnly });
+    res.status(204).end();
 };
 
 // @desc    Update user financial profile (onboarding)
@@ -100,28 +119,19 @@ const updateProfile = async (req, res) => {
 
         const { monthlySalary, savingsGoal, occupation, currency } = req.body;
 
-        user.monthlySalary = monthlySalary || user.monthlySalary;
-        user.savingsGoal = savingsGoal || user.savingsGoal;
-        user.occupation = occupation || user.occupation;
-        user.currency = currency || user.currency;
+        user.monthlySalary = monthlySalary ?? user.monthlySalary;
+        user.savingsGoal = savingsGoal ?? user.savingsGoal;
+        user.occupation = occupation ?? user.occupation;
+        user.currency = currency ?? user.currency;
         user.isProfileComplete = true;
 
         const updatedUser = await user.save();
 
-        res.json({
-            _id: updatedUser.id,
-            name: updatedUser.name,
-            email: updatedUser.email,
-            isProfileComplete: updatedUser.isProfileComplete,
-            monthlySalary: updatedUser.monthlySalary,
-            savingsGoal: updatedUser.savingsGoal,
-            occupation: updatedUser.occupation,
-            currency: updatedUser.currency,
-            token: generateToken(updatedUser._id),
-        });
+        res.json(publicProfile(updatedUser));
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Internal server error' });
     }
 };
 
-export { registerUser, loginUser, getUserProfile, updateProfile };
+export { registerUser, loginUser, logoutUser, getUserProfile, updateProfile };

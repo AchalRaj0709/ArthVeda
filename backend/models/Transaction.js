@@ -12,7 +12,8 @@ const transactionSchema = new mongoose.Schema({
     },
     amount: {
         type: Number,
-        required: [true, 'Please add a positive or negative number']
+        required: [true, 'Please add an amount'],
+        min: [0.01, 'Amount must be positive']
     },
     type: {
         type: String,

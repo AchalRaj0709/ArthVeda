@@ -10,6 +10,12 @@ import autoTable from 'jspdf-autotable';
 const fmt = (n) => `Rs. ${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
 const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 
+const BtnIcon = ({ status }) => {
+    if (status === 'loading') return <Loader2 size={16} className="animate-spin" />;
+    if (status === 'done') return <CheckCircle size={16} className="text-emerald-400" />;
+    return <FileDown size={16} />;
+};
+
 const downloadBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -169,12 +175,6 @@ const ReportExporter = () => {
             setPdfStatus('done');
             setTimeout(() => setPdfStatus('idle'), 2500);
         }, 400);
-    };
-
-    const BtnIcon = ({ status }) => {
-        if (status === 'loading') return <Loader2 size={16} className="animate-spin" />;
-        if (status === 'done') return <CheckCircle size={16} className="text-emerald-400" />;
-        return <FileDown size={16} />;
     };
 
     return (

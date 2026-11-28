@@ -1,7 +1,6 @@
 import { createContext, useState, useEffect, useContext } from 'react';
 import { AuthContext } from './AuthContext';
 import { TransactionContext } from './TransactionContext';
-import axios from 'axios';
 
 export const InsightsContext = createContext();
 
@@ -23,7 +22,7 @@ export const InsightsProvider = ({ children }) => {
 
             try {
                 // In a full fullstack app, this would hit the backend:
-                // const { data } = await axios.get('/api/insights', { headers: { Authorization: `Bearer ${user.token}` }});
+                // const { data } = await axios.get('/api/insights');
                 // setInsights(data.data);
 
                 // For immediate UI feedback with local state while backend isn't linked to context yet:

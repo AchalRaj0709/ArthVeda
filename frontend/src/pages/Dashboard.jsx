@@ -57,12 +57,12 @@ const ProfileCard = ({ user }) => {
                 </div>
 
                 {user?.occupation && (
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <Briefcase size={14} className="text-slate-400" />
+                    <div className="grid grid-cols-2 items-center gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <Briefcase size={14} className="shrink-0 text-slate-400" />
                             <span className="text-slate-400 text-sm">Occupation</span>
                         </div>
-                        <span className="text-slate-200 font-medium">{user.occupation}</span>
+                        <span className="min-w-0 break-words text-right text-slate-200 font-medium">{user.occupation}</span>
                     </div>
                 )}
 
@@ -96,7 +96,7 @@ const Dashboard = () => {
     const { balance, income, expense, loading: txLoading } = useContext(TransactionContext);
     const navigate = useNavigate();
 
-    const handleLogout = () => { logout(); navigate('/login'); };
+    const handleLogout = async () => { if (await logout()) navigate('/login'); };
 
     if (authLoading || txLoading) {
         return <DashboardSkeleton />;
@@ -145,7 +145,7 @@ const Dashboard = () => {
                 </div>
 
                 {/* Stat Cards + Profile Card */}
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
                     <StatCard
                         label="Net Balance"
                         value={balance}

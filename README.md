@@ -18,7 +18,7 @@
 - Secure user registration & login with JWT
 - Bcrypt-hashed passwords
 - Protected routes (redirect unauthorized users)
-- Persistent session via localStorage token
+- Persistent session via an HTTP-only cookie
 
 ### 📊 Smart Transaction System
 - Add income or expense transactions with auto-categorization
@@ -150,6 +150,9 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173) in your browser.
 
+The backend creates a demo account on its first successful database connection:
+`achal@gmail.com` / `achal`. This shared account is for demonstration only; do not enter private financial data into it.
+
 ---
 
 ## 🌐 API Endpoints
@@ -158,9 +161,10 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/auth/register` | Register a new user |
-| POST | `/api/auth/login` | Login and receive JWT |
+| POST | `/api/auth/login` | Login and receive an HTTP-only session cookie |
+| POST | `/api/auth/logout` | Clear the session cookie |
 
-### Transactions *(Protected — requires Bearer token)*
+### Transactions *(Protected — requires a session cookie or Bearer token)*
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/api/transactions` | Get all transactions for user |

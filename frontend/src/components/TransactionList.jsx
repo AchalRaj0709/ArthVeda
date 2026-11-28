@@ -7,7 +7,7 @@ const TransactionList = () => {
 
     return (
         <div className="glass-card p-6 h-full">
-            <div className="flex items-center gap-3 mb-5 pb-4 border-b border-navy-700/50">
+            <div className="flex flex-wrap items-center gap-3 mb-5 pb-4 border-b border-navy-700/50">
                 <div className="w-8 h-8 rounded-lg bg-gold-700/20 flex items-center justify-center">
                     <List size={16} className="text-gold-500" />
                 </div>
@@ -25,26 +25,28 @@ const TransactionList = () => {
                     {transactions.map(t => (
                         <li
                             key={t._id}
-                            className="flex items-center justify-between p-3 rounded-xl bg-navy-800/40 border border-navy-700/40 hover:border-gold-700/30 group transition-all duration-200"
+                            className="flex min-w-0 flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-navy-800/40 border border-navy-700/40 hover:border-gold-700/30 group transition-all duration-200"
                         >
-                            <div className="flex items-center gap-3">
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
                                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold flex-shrink-0 ${t.type === 'income' ? 'bg-emerald-400/10 text-emerald-400' : 'bg-rose-400/10 text-rose-400'
                                     }`}>
                                     {t.type === 'income' ? '↑' : '↓'}
                                 </div>
-                                <div>
-                                    <p className="font-semibold text-slate-100 text-sm">{t.text}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">{t.category} · {new Date(t.date).toLocaleDateString('en-IN')}</p>
+                                <div className="min-w-0">
+                                    <p className="break-words font-semibold text-slate-100 text-sm">{t.text}</p>
+                                    <p className="break-words text-xs text-slate-500 mt-0.5">{t.category} · {new Date(t.date).toLocaleDateString('en-IN')}</p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex shrink-0 items-center gap-2 ml-auto">
                                 <span className={`font-bold text-sm ${t.type === 'income' ? 'text-emerald-400' : 'text-rose-400'}`}>
                                     {t.type === 'income' ? '+' : '-'}₹{Math.abs(t.amount).toLocaleString('en-IN')}
                                 </span>
                                 <button
+                                    type="button"
                                     onClick={() => deleteTransaction(t._id)}
-                                    className="text-slate-600 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-all duration-200"
+                                    aria-label={`Delete ${t.text} transaction`}
+                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
                                 >
                                     <Trash2 size={15} />
                                 </button>

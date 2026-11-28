@@ -42,7 +42,8 @@ const getTransactions = async (req, res) => {
             data: transactions
         });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        console.error(error);
+        res.status(500).json({ message: 'Internal server error' });
     }
 }
 
@@ -97,11 +98,10 @@ const updateTransaction = async (req, res) => {
             return res.status(401).json({ message: 'User not authorized' });
         }
 
-        const updatedTransaction = await Transaction.findByIdAndUpdate(
-            req.params.id,
-            req.body,
-            { new: true }
-        );
+        for (const field of ['text', 'amount', 'type', 'category', 'date']) {
+            if (req.body[field] !== undefined) transaction[field] = req.body[field];
+        }
+        const updatedTransaction = await transaction.save();
 
         return res.status(200).json({
             success: true,
@@ -109,6 +109,7 @@ const updateTransaction = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.name === 'ValidationError') return res.status(400).json({ success: false, error: error.message });
         return res.status(500).json({ success: false, error: 'Server Error' });
     }
 }

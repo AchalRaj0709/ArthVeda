@@ -99,6 +99,17 @@ const Login = () => {
                                 Sign In
                             </button>
                         </form>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setEmail('achal@gmail.com');
+                                setPassword('achal');
+                                setError('');
+                            }}
+                            className="mt-4 w-full text-center text-gold-500 hover:text-gold-400 text-sm font-semibold"
+                        >
+                            Use demo login
+                        </button>
 
                         <div className="mt-5 flex items-center gap-3">
                             <div className="flex-1 h-px bg-navy-600/70" />
