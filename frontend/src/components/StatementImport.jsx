@@ -2,105 +2,230 @@ import { useContext, useEffect, useState } from 'react';
 import Papa from 'papaparse';
 import axios from 'axios';
 import { TransactionContext } from '../context/TransactionContext';
+import { guessStatementColumns, prepareStatementRow, statementFields } from '../lib/statementImport';
 
-const fields = ['date', 'text', 'amount', 'credit', 'type', 'category'];
-const guesses = { date: /date/i, text: /description|narration|merchant|details/i, amount: /amount|value|debit|withdrawal/i, credit: /credit|deposit/i, type: /type/i, category: /category/i };
-const parseDate = value => {
-    const text = String(value || '').trim();
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-        const date = new Date(`${text}T00:00:00Z`);
-        return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text ? text : null;
-    }
-    const match = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-    if (!match) return null;
-    const [, day, month, year] = match;
-    const date = `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-    const parsed = new Date(`${date}T00:00:00Z`);
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
-};
-const suggestCategory = text => /food|restaurant|cafe|zomato|swiggy/i.test(text) ? 'Food & Dining'
-    : /uber|ola|fuel|petrol|metro/i.test(text) ? 'Transportation'
-        : /rent|bill|electricity|internet/i.test(text) ? 'Utilities & Bills'
-            : /amazon|shopping|myntra/i.test(text) ? 'Shopping' : 'Other';
+const maxRows = 500;
+const maxFileSize = 5 * 1024 * 1024;
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
 const StatementImport = () => {
     const { importTransactions, setSelectedMonth } = useContext(TransactionContext);
-    const [records, setRecords] = useState([]);
-    const [columns, setColumns] = useState([]);
+    const [statement, setStatement] = useState(null);
     const [mapping, setMapping] = useState({});
     const [edits, setEdits] = useState({});
+    const [matches, setMatches] = useState(null);
+    const [confirmed, setConfirmed] = useState({});
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
     const [aiEnabled, setAiEnabled] = useState(false);
-    useEffect(() => { axios.get('/api/review').then(({ data }) => setAiEnabled(data.enabled)).catch(() => setAiEnabled(false)); }, []);
 
-    const loadFile = file => {
-        setMessage(''); setEdits({});
+    useEffect(() => {
+        axios.get('/api/review').then(({ data }) => setAiEnabled(data.enabled)).catch(() => setAiEnabled(false));
+    }, []);
+
+    const loadFile = async file => {
+        setStatement(null);
+        setEdits({});
+        setMatches(null);
+        setConfirmed({});
+        setMessage('');
         if (!file) return;
-        Papa.parse(file, { header: true, skipEmptyLines: true, complete: result => {
-            const rows = result.data.slice(0, 500);
-            const headers = result.meta.fields || [];
-            setColumns(headers); setRecords(rows);
-            setMapping(Object.fromEntries(fields.map(field => [field, headers.find(header => guesses[field].test(header)) || ''])));
-            if (result.data.length > 500) setMessage('Showing the first 500 rows. Split larger statements before importing.');
-        }, error: () => setMessage('Could not read this CSV file.') });
+        if (file.size > maxFileSize) {
+            setMessage('Choose a CSV smaller than 5 MB.');
+            return;
+        }
+
+        setBusy(true);
+        try {
+            const bytes = await file.arrayBuffer();
+            const result = Papa.parse(new TextDecoder().decode(bytes), { header: true, skipEmptyLines: 'greedy', preview: maxRows + 1 });
+            if (result.data.length > maxRows) {
+                setMessage(`This file has more than ${maxRows} rows. Split it into smaller CSVs and try again.`);
+                return;
+            }
+            const columns = result.meta.fields ?? [];
+            if (result.data.length === 0 || columns.length < 2 || result.errors.some(error => !Number.isInteger(error.row))) {
+                setMessage('Could not read the CSV. Check that it has a header and transaction rows.');
+                return;
+            }
+            const hash = await crypto.subtle.digest('SHA-256', bytes);
+            const fingerprint = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+            const brokenRows = new Set(result.errors.map(error => error.row));
+            setMapping(guessStatementColumns(columns));
+            setStatement({ fingerprint, columns, rows: result.data, brokenRows });
+        } catch {
+            setMessage('Could not read this CSV file.');
+        } finally {
+            setBusy(false);
+        }
     };
-    const preview = records.map((row, index) => {
-        const text = String(row[mapping.text] || '').trim();
-        const debitValue = String(row[mapping.amount] || '').replace(/[,₹\s]/g, '');
-        const creditValue = String(row[mapping.credit] || '').replace(/[,₹\s]/g, '');
-        const rawAmount = Number(debitValue || creditValue);
-        const rawType = String(row[mapping.type] || '').toLowerCase();
-        const type = edits[index]?.type || (rawType.includes('debit') || rawType.includes('expense') || (debitValue && /debit|withdrawal/i.test(mapping.amount)) || rawAmount < 0 ? 'expense' : 'income');
-        return { index, text, date: parseDate(row[mapping.date]), amount: Math.abs(rawAmount), type,
-            category: edits[index]?.category || String(row[mapping.category] || '').trim() || suggestCategory(text),
-            included: edits[index]?.included !== false };
+
+    const preview = (statement?.rows ?? []).map((row, index) => {
+        const sourceRow = index + 1;
+        const prepared = prepareStatementRow(row, mapping, edits[sourceRow]);
+        if (statement.brokenRows.has(index)) prepared.issues.push('This CSV row has broken columns or quotes.');
+        return { ...prepared, sourceRow, included: edits[sourceRow]?.included !== false };
     });
-    const valid = preview.filter(row => row.included && row.date && row.text && Number.isFinite(row.amount) && row.amount >= 0.01);
-    const update = (index, change) => setEdits(prev => ({ ...prev, [index]: { ...prev[index], ...change } }));
+    const included = preview.filter(row => row.included);
+    const invalid = included.filter(row => row.issues.length > 0);
+    const unresolved = included.filter(row => matches?.get(row.sourceRow)?.kind === 'possible' && !confirmed[row.sourceRow]);
+    const payload = () => included.map(({ date, text, amount, type, category, reference, sourceRow }) => ({
+        date, text, amount, type, category, reference, sourceRow, statement: statement.fingerprint,
+        keepMatch: Boolean(confirmed[sourceRow]),
+    }));
+
+    const updateRow = (sourceRow, change) => {
+        if ('type' in change || change.included === true || (change.included === false && [...(matches?.values() ?? [])].some(match => match.source === 'statement'))) {
+            setMatches(null);
+            setConfirmed({});
+        }
+        setEdits(prev => ({ ...prev, [sourceRow]: { ...prev[sourceRow], ...change } }));
+    };
+
+    const updateMapping = (key, value) => {
+        setMapping(prev => ({ ...prev, [key]: value }));
+        setEdits({});
+        setMatches(null);
+        setConfirmed({});
+        setMessage('');
+    };
+
+    const showMatches = checked => {
+        setMatches(new Map(checked.map(match => [match.row, match])));
+        setConfirmed({});
+    };
+
+    const checkMatches = async () => {
+        setBusy(true);
+        setMessage('');
+        try {
+            const { data } = await axios.post('/api/transactions/import', { preview: true, transactions: payload() });
+            showMatches(data.matches);
+        } catch (error) {
+            setMessage(error.response?.data?.message || 'Could not check for matches. Try again.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const uncertain = included.filter(row => row.text && row.text.length <= 200 && row.category === 'Other').slice(0, 30);
     const suggestWithAI = async () => {
-        const uncertain = preview.filter(row => row.included && row.text && row.category === 'Other').slice(0, 30);
-        if (!uncertain.length) return;
-        setBusy(true); setMessage('');
+        setBusy(true);
+        setMessage('');
         try {
             const { data } = await axios.post('/api/review/categories', { descriptions: uncertain.map(row => row.text) });
             setEdits(prev => {
                 const next = { ...prev };
-                uncertain.forEach((row, index) => { next[row.index] = { ...next[row.index], category: data.categories[index] }; });
+                uncertain.forEach((row, index) => {
+                    next[row.sourceRow] = { ...next[row.sourceRow], category: data.categories[index] };
+                });
                 return next;
             });
             setMessage('Suggestions added. Review each category before importing.');
-        } catch (error) { setMessage(error.response?.data?.message || 'AI suggestions failed.'); }
-        finally { setBusy(false); }
+        } catch (error) {
+            setMessage(error.response?.data?.message || 'AI suggestions failed.');
+        } finally {
+            setBusy(false);
+        }
     };
+
     const save = async () => {
-        if (valid.length === 0) return;
-        setBusy(true); setMessage('');
+        setBusy(true);
+        setMessage('');
         try {
-            const result = await importTransactions(valid.map(({ date, text, amount, type, category }) => ({ date, text, amount, type, category })));
-            setSelectedMonth(valid.map(row => row.date.slice(0, 7)).sort().at(-1));
-            setMessage(`Imported ${result.imported}; skipped ${result.duplicates} duplicates.`);
-            setRecords([]);
-        } catch (error) { setMessage(error.response?.data?.message || 'Import failed. Your preview is still available.'); }
-        finally { setBusy(false); }
+            const result = await importTransactions(payload());
+            setSelectedMonth(included.map(row => row.date.slice(0, 7)).sort().at(-1));
+            setMessage(`Imported ${result.imported} · ${result.duplicates} already saved or repeated.`);
+            setStatement(null);
+        } catch (error) {
+            if (Array.isArray(error.response?.data?.matches)) showMatches(error.response.data.matches);
+            setMessage(error.response?.data?.message || 'Import failed. Your preview is still available.');
+        } finally {
+            setBusy(false);
+        }
     };
-    return <section className="glass-card p-6 space-y-4">
-        <div><h3 className="text-lg font-bold text-slate-100">Import a statement</h3><p className="text-sm text-slate-400">CSV only. Review dates, types and categories before saving. <a href="/demo-statement.csv" download className="text-gold-500 underline underline-offset-2">Download sample CSV</a></p></div>
-        <input aria-label="Choose a CSV statement" type="file" accept=".csv,text/csv" onChange={event => loadFile(event.target.files?.[0])} className="block max-w-full text-sm text-slate-300" />
-        {records.length > 0 && <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">{fields.map(field => <label key={field} className="text-xs text-slate-400 capitalize">{field}<select value={mapping[field]} onChange={event => setMapping(prev => ({ ...prev, [field]: event.target.value }))} className="input-field mt-1 p-2 text-sm"><option value="">None</option>{columns.map(column => <option key={column} value={column}>{column}</option>)}</select></label>)}</div>
-            <p className="text-xs text-slate-400">{valid.length} valid rows ready. Uncheck any row you do not want.</p>
-            {aiEnabled && <div><button type="button" disabled={busy || !preview.some(row => row.category === 'Other')} onClick={suggestWithAI} className="rounded-lg border border-gold-600 px-3 py-2 text-sm text-gold-500 disabled:opacity-50">Suggest “Other” categories with AI</button><p className="mt-2 text-xs text-slate-400">Sends up to 30 descriptions to Google Gemini. Free tier data may be used to improve Google products.</p></div>}
-            <div className="max-h-80 overflow-auto space-y-2">{preview.map(row => <div key={row.index} className="grid grid-cols-1 sm:grid-cols-[auto_1fr_auto_auto] gap-2 items-center border-b border-navy-700 py-2 text-sm">
-                <label className="flex gap-2 text-slate-400"><input type="checkbox" checked={row.included} onChange={event => update(row.index, { included: event.target.checked })} />{row.date || 'Invalid date'}</label>
-                <span className="min-w-0 break-words text-slate-200">{row.text || 'Missing description'} · ₹{Number.isFinite(row.amount) ? row.amount : 'Invalid amount'}</span>
-                <select aria-label={`Type for row ${row.index + 1}`} value={row.type} onChange={event => update(row.index, { type: event.target.value })} className="input-field p-2 text-sm"><option value="expense">Expense</option><option value="income">Income</option></select>
-                <input aria-label={`Category for row ${row.index + 1}`} value={row.category} onChange={event => update(row.index, { category: event.target.value })} className="input-field p-2 text-sm sm:w-40" />
-            </div>)}</div>
-            <button type="button" disabled={busy || valid.length === 0} onClick={save} className="gold-btn px-5 py-2 disabled:opacity-50">{busy ? 'Importing…' : `Import ${valid.length} rows`}</button>
-        </>}
-        {message && <p role="status" className="text-sm text-slate-300">{message}</p>}
-    </section>;
+
+    return (
+        <section className="glass-card space-y-4 p-6" aria-busy={busy}>
+            <div>
+                <h3 className="text-lg font-bold text-slate-100">Import a statement</h3>
+                <p className="text-sm text-slate-400">
+                    Choose a CSV, check its transactions, then import.{' '}
+                    <a href="/demo-statement.csv" download className="text-gold-500 underline underline-offset-2">Download sample CSV</a>
+                </p>
+            </div>
+            <input aria-label="Choose a CSV statement" type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                loadFile(file);
+            }} className="block max-w-full text-sm text-slate-300" />
+            {statement && (
+                <fieldset disabled={busy} className="min-w-0 space-y-4">
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                        {statementFields.map(({ key, label }) => (
+                            <label key={key} className="min-w-0 text-xs text-slate-400">
+                                {label}
+                                <select value={mapping[key]} onChange={event => updateMapping(key, event.target.value)} className="input-field mt-1 p-2 text-sm">
+                                    <option value="">None</option>
+                                    {statement.columns.map(column => <option key={column} value={column}>{column}</option>)}
+                                </select>
+                            </label>
+                        ))}
+                    </div>
+                    <p className="text-xs text-slate-400">With a separate credit column, map the debit column to Amount or debit. Changing columns resets row edits.</p>
+                    {aiEnabled && (
+                        <div>
+                            <button type="button" disabled={uncertain.length === 0} onClick={suggestWithAI} className="rounded-lg border border-gold-600 px-3 py-2 text-sm text-gold-500 disabled:opacity-50">Suggest “Other” categories with AI</button>
+                            <p className="mt-2 text-xs text-slate-400">Sends up to 30 descriptions to Google Gemini. Free tier data may be used to improve Google products.</p>
+                        </div>
+                    )}
+                    <p role="status" className="text-sm text-slate-300">
+                        {included.length} selected{invalid.length > 0 && ` · ${invalid.length} need correction`}{unresolved.length > 0 && ` · ${unresolved.length} possible matches need a decision`}
+                    </p>
+                    <div className="max-h-96 space-y-2 overflow-auto" tabIndex={0} aria-label="Statement transaction preview">
+                        {preview.map(row => {
+                            const match = matches?.get(row.sourceRow);
+                            const detailsId = `statement-row-${row.sourceRow}-details`;
+                            return (
+                                <div key={row.sourceRow} className="space-y-2 border-b border-navy-700 py-3 text-sm">
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_1fr_auto_auto] sm:items-center">
+                                        <label className="flex items-center gap-2 text-slate-400">
+                                            <input type="checkbox" checked={row.included} onChange={event => updateRow(row.sourceRow, { included: event.target.checked })} aria-label={`Include row ${row.sourceRow}`} />
+                                            {row.date || `Row ${row.sourceRow}`}
+                                        </label>
+                                        <span className="min-w-0 break-words text-slate-200">{row.text || 'Missing description'}{Number.isFinite(row.amount) && row.amount > 0 && ` · ${rupees.format(row.amount)}`}</span>
+                                        <select aria-label={`Type for row ${row.sourceRow}`} aria-describedby={detailsId} value={row.type} onChange={event => updateRow(row.sourceRow, { type: event.target.value })} className="input-field p-2 text-sm">
+                                            <option value="">Choose a type</option>
+                                            <option value="expense">Expense (debit)</option>
+                                            <option value="income">Income (credit)</option>
+                                        </select>
+                                        <input aria-label={`Category for row ${row.sourceRow}`} value={row.category} onChange={event => updateRow(row.sourceRow, { category: event.target.value })} className="input-field p-2 text-sm sm:w-40" />
+                                    </div>
+                                    <div id={detailsId} className="space-y-1 text-xs">
+                                        {row.issues.map(issue => <p key={issue} className="text-rose-300">{issue}</p>)}
+                                        {match && <p className="text-amber-200">{match.reason}</p>}
+                                        {row.included && match?.kind === 'possible' && (
+                                            <label className="flex items-center gap-2 text-slate-200">
+                                                <input type="checkbox" checked={Boolean(confirmed[row.sourceRow])} onChange={event => setConfirmed(prev => ({ ...prev, [row.sourceRow]: event.target.checked }))} />
+                                                <span>Keep row {row.sourceRow} as a separate transaction</span>
+                                            </label>
+                                        )}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                    {matches ? (
+                        <button type="button" disabled={included.length === 0 || invalid.length > 0 || unresolved.length > 0} onClick={save} className="gold-btn px-5 py-2 disabled:opacity-50">Import {included.length} selected rows</button>
+                    ) : (
+                        <button type="button" disabled={included.length === 0 || invalid.length > 0} onClick={checkMatches} className="gold-btn px-5 py-2 disabled:opacity-50">Check for matches</button>
+                    )}
+                </fieldset>
+            )}
+            {busy && <p role="status" className="text-sm text-slate-300">Working on your statement…</p>}
+            {message && <p role="status" className="text-sm text-slate-300">{message}</p>}
+        </section>
+    );
 };
 
 export default StatementImport;

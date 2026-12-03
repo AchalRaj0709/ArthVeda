@@ -37,9 +37,12 @@ const userSchema = new mongoose.Schema({
     },
     demoSeededAt: Date,
     demoSeedVersion: Number,
+    demoExpiresAt: Date,
 }, {
     timestamps: true
 });
+
+userSchema.index({ demoExpiresAt: 1 }, { sparse: true });
 
 userSchema.pre('save', async function () {
     if (!this.isModified('password')) {

@@ -3,42 +3,49 @@ import { AuthContext } from './AuthContext';
 import axios from 'axios';
 
 export const TransactionContext = createContext();
+const emptyRows = [];
 
 export const TransactionProvider = ({ children }) => {
-    const [allTransactions, setAllTransactions] = useState([]);
-    const [selectedMonth, setSelectedMonth] = useState(() => {
-        const today = new Date();
-        return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-    });
-    const [loading, setLoading] = useState(true);
+    const [ledger, setLedger] = useState(null);
+    const [revision, setRevision] = useState(0);
+    const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
     const { user } = useContext(AuthContext);
+    const userId = user?._id;
+    const reloadTransactions = () => setRevision(previous => previous + 1);
 
-    // Fetch transactions whenever user changes
+    const current = userId && ledger?.userId === userId && ledger.month === selectedMonth ? ledger : null;
+    const loading = Boolean(userId) && current?.revision !== revision;
+
     useEffect(() => {
-        const fetchTransactions = async () => {
-            if (!user) {
-                setAllTransactions([]);
-                setLoading(false);
-                return;
-            }
-            try {
-                const { data } = await axios.get('/api/transactions');
-                setAllTransactions(data.data || []);
-            } catch (error) {
-                console.error('Error fetching transactions:', error.response?.data?.message || error.message);
-                setAllTransactions([]);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchTransactions();
-    }, [user]);
+        if (!userId) return;
+        const controller = new AbortController();
+        const request = { userId, month: selectedMonth, revision };
+
+        axios.get('/api/transactions', { params: { month: selectedMonth }, signal: controller.signal })
+            .then(({ data }) => {
+                if (controller.signal.aborted) return;
+                if (!Array.isArray(data.data) || !Array.isArray(data.earlierMonths) || !Array.isArray(data.forecast?.rows)) {
+                    throw new Error('Missing transaction data');
+                }
+                setLedger({ ...request, result: data });
+            })
+            .catch(error => {
+                if (controller.signal.aborted) return;
+                setLedger(previous => ({
+                    ...request,
+                    result: previous?.userId === userId && previous.month === selectedMonth ? previous.result : null,
+                    error: error.response?.status === 401 ? 'Your session expired. Sign out and sign in again.' : 'Could not load transactions.',
+                }));
+            });
+
+        return () => controller.abort();
+    }, [userId, selectedMonth, revision]);
 
     // Add transaction
     const addTransaction = async (transaction) => {
         try {
-            const { data } = await axios.post('/api/transactions', transaction);
-            setAllTransactions(prev => [data.data, ...prev]);
+            await axios.post('/api/transactions', transaction);
+            reloadTransactions();
             return true;
         } catch (error) {
             console.error('Error adding transaction:', error.response?.data?.message || error.message);
@@ -50,16 +57,18 @@ export const TransactionProvider = ({ children }) => {
     const deleteTransaction = async (id) => {
         try {
             await axios.delete(`/api/transactions/${id}`);
-            setAllTransactions(prev => prev.filter(t => t._id !== id));
+            reloadTransactions();
+            return true;
         } catch (error) {
             console.error('Error deleting transaction:', error.response?.data?.message || error.message);
+            return false;
         }
     };
 
     const updateTransaction = async (id, changes) => {
         try {
-            const { data } = await axios.put(`/api/transactions/${id}`, changes);
-            setAllTransactions(prev => prev.map(t => t._id === id ? data.data : t));
+            await axios.put(`/api/transactions/${id}`, changes);
+            reloadTransactions();
             return true;
         } catch (error) {
             console.error('Error updating transaction:', error.response?.data?.message || error.message);
@@ -68,22 +77,19 @@ export const TransactionProvider = ({ children }) => {
     };
 
     const importTransactions = async (rows) => {
-        const totals = { imported: 0, duplicates: 0 };
-        for (let i = 0; i < rows.length; i += 500) {
-            const { data } = await axios.post('/api/transactions/import', { transactions: rows.slice(i, i + 500) });
-            totals.imported += data.imported;
-            totals.duplicates += data.duplicates;
-        }
-        const { data } = await axios.get('/api/transactions');
-        setAllTransactions(data.data || []);
-        return totals;
+        const { data } = await axios.post('/api/transactions/import', { transactions: rows });
+        reloadTransactions();
+        return data;
     };
-
-    const transactions = allTransactions.filter(t => new Date(t.date).toISOString().slice(0, 7) === selectedMonth);
 
     return (
         <TransactionContext.Provider value={{
-            transactions, allTransactions, selectedMonth, setSelectedMonth, loading,
+            transactions: current?.result?.data ?? emptyRows,
+            earlierMonths: current?.result?.earlierMonths ?? emptyRows,
+            forecast: current?.result?.forecast ?? null,
+            hasTransactionsData: Boolean(current?.result),
+            transactionLoadError: loading ? '' : current?.error,
+            selectedMonth, setSelectedMonth, loading, reloadTransactions,
             addTransaction, deleteTransaction, updateTransaction, importTransactions
         }}>
             {children}

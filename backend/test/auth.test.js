@@ -60,6 +60,16 @@ test('protected routes accept the session cookie', async () => {
     }
 });
 
+test('a database outage is forwarded instead of invalidating the session', async t => {
+    process.env.JWT_SECRET ??= 'test-secret';
+    const token = jwt.sign({ id: '507f1f77bcf86cd799439011' }, process.env.JWT_SECRET);
+    const failure = new Error('Database unavailable');
+    t.mock.method(User, 'findById', () => ({ select: async () => { throw failure; } }));
+    await protect({ headers: { cookie: `arthveda_session=${token}` } }, response(), error => {
+        assert.equal(error, failure);
+    });
+});
+
 test('legacy bearer session migrates to a cookie even when an old cookie is invalid', async () => {
     const original = User.findById;
     const user = { id: '507f1f77bcf86cd799439011', name: 'Test', email: 'test@example.com' };

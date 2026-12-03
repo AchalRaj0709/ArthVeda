@@ -15,6 +15,7 @@ import StatementImport from '../components/StatementImport';
 import MonthlyOverview, { BudgetDetails } from '../components/MonthlyOverview';
 import useBudgets from '../hooks/useBudgets';
 import MonthlyReview from '../components/MonthlyReview';
+import { demoCredentials } from '../lib/demoCredentials';
 
 const ProfileCard = ({ user }) => {
     const savingsPercentage = user?.monthlySalary > 0
@@ -81,20 +82,31 @@ const ProfileCard = ({ user }) => {
 };
 
 const Dashboard = () => {
-    const { user, logout, loading: authLoading } = useContext(AuthContext);
-    const { selectedMonth, setSelectedMonth, loading: txLoading } = useContext(TransactionContext);
+    const { user, login, logout, loading: authLoading } = useContext(AuthContext);
+    const { selectedMonth, setSelectedMonth, loading: txLoading, hasTransactionsData, transactionLoadError, reloadTransactions } = useContext(TransactionContext);
     const { budgets, status: budgetStatus, saveBudget, deleteBudget } = useBudgets();
     const [transactionQuery, setTransactionQuery] = useState('');
     const [evidenceJump, setEvidenceJump] = useState(null);
+    const [resettingDemo, setResettingDemo] = useState(false);
+    const [resetError, setResetError] = useState('');
     const navigate = useNavigate();
 
     const handleLogout = async () => { if (await logout()) navigate('/login'); };
+    const resetDemo = async () => {
+        if (!window.confirm('Start a fresh demo? Your changes in this demo will be cleared from this session.')) return;
+        setResettingDemo(true);
+        setResetError('');
+        const success = await login(demoCredentials.email, demoCredentials.password);
+        if (success) setSelectedMonth(new Date().toISOString().slice(0, 7));
+        else setResetError('Could not reset the demo. Please try again.');
+        setResettingDemo(false);
+    };
     const revealEvidence = transactionId => {
         setTransactionQuery('');
         setEvidenceJump({ transactionId });
     };
 
-    if (authLoading || txLoading) {
+    if (authLoading) {
         return <DashboardSkeleton />;
     }
 
@@ -118,6 +130,7 @@ const Dashboard = () => {
                     <button
                         onClick={handleLogout}
                         aria-label="Logout"
+                        disabled={resettingDemo}
                         className="flex items-center gap-2 bg-navy-800/60 hover:bg-rose-500/10 border border-navy-600/50 hover:border-rose-500/30 text-slate-400 hover:text-rose-400 px-4 py-2 rounded-xl transition-all duration-200 text-sm font-medium"
                     >
                         <LogOut size={16} />
@@ -136,32 +149,60 @@ const Dashboard = () => {
                         <label className="text-xs font-medium text-slate-300">Month
                             <input aria-label="Choose month" type="month" value={selectedMonth} onChange={event => { if (event.target.value) setSelectedMonth(event.target.value); }} className="input-field mt-1.5 min-h-11 w-auto px-3 py-2 text-sm" />
                         </label>
-                        <a href="#new-transaction" className="gold-btn inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-300"><Plus size={17} aria-hidden="true" /> Add transaction</a>
+                        {hasTransactionsData && <a href="#new-transaction" className="gold-btn inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-300"><Plus size={17} aria-hidden="true" /> Add transaction</a>}
                     </div>
                 </div>
 
-                <MonthlyOverview budgets={budgets} budgetStatus={budgetStatus} />
-
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
-                    <div className="lg:col-span-3"><IncomeExpenseBarGraph /></div>
-                    <div className="lg:col-span-2"><CategoryPieChart /></div>
-                </div>
-
-                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
-                    <BudgetDetails budgets={budgets} status={budgetStatus} saveBudget={saveBudget} deleteBudget={deleteBudget} />
-                    <ProfileCard user={user} />
-                </div>
-
-                <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
-                    <div className="flex flex-col gap-5 lg:col-span-2"><div id="new-transaction" className="scroll-mt-24"><AddTransaction /></div><ReportExporter /></div>
-                    <div className="lg:col-span-3">
-                        <TransactionList query={transactionQuery} onQueryChange={setTransactionQuery} evidenceJump={evidenceJump} />
+                {user?.isDemo && (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                        <span className="text-slate-300">Private demo session</span>
+                        <button type="button" onClick={resetDemo} disabled={resettingDemo} className="rounded text-gold-500 underline underline-offset-2 disabled:opacity-60">
+                            {resettingDemo ? 'Resetting demo…' : 'Reset demo'}
+                        </button>
+                        {resetError && <span role="alert" className="text-rose-200">{resetError}</span>}
                     </div>
-                </div>
+                )}
 
-                <InsightsPanel />
-                <CalendarForecast />
-                <MonthlyReview onEvidenceClick={revealEvidence} />
+                {txLoading && (
+                    <p role="status" className={hasTransactionsData ? 'text-sm text-slate-300' : 'glass-card p-6 text-slate-200'}>
+                        {hasTransactionsData ? 'Refreshing transactions…' : 'Loading transactions…'}
+                    </p>
+                )}
+                {transactionLoadError && (
+                    <section className="glass-card flex flex-wrap items-center justify-between gap-4 p-6">
+                        <p role="alert" className="text-rose-200">
+                            {transactionLoadError} {hasTransactionsData && 'Showing the last successful load.'}
+                        </p>
+                        <button type="button" onClick={reloadTransactions} className="gold-btn px-4 py-2">Retry transactions</button>
+                    </section>
+                )}
+
+                {hasTransactionsData && (
+                    <>
+                        <MonthlyOverview budgets={budgets} budgetStatus={budgetStatus} />
+
+                        <div className="grid grid-cols-1 gap-5 lg:grid-cols-5">
+                            <div className="lg:col-span-3"><IncomeExpenseBarGraph /></div>
+                            <div className="lg:col-span-2"><CategoryPieChart /></div>
+                        </div>
+
+                        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+                            <BudgetDetails budgets={budgets} status={budgetStatus} saveBudget={saveBudget} deleteBudget={deleteBudget} />
+                            <ProfileCard user={user} />
+                        </div>
+
+                        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
+                            <div className="flex flex-col gap-5 lg:col-span-2"><div id="new-transaction" className="scroll-mt-24"><AddTransaction /></div><ReportExporter /></div>
+                            <div className="lg:col-span-3">
+                                <TransactionList query={transactionQuery} onQueryChange={setTransactionQuery} evidenceJump={evidenceJump} />
+                            </div>
+                        </div>
+
+                        <InsightsPanel />
+                        <CalendarForecast />
+                        <MonthlyReview onEvidenceClick={revealEvidence} budgets={budgets} />
+                    </>
+                )}
                 <StatementImport />
             </main>
         </div>

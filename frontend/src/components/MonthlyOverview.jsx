@@ -6,11 +6,11 @@ const money = amount => new Intl.NumberFormat('en-IN', { style: 'currency', curr
 const total = (rows, type) => rows.filter(row => row.type === type).reduce((sum, row) => sum + row.amount, 0);
 
 const MonthlyOverview = ({ budgets, budgetStatus }) => {
-    const { transactions, allTransactions, selectedMonth } = useContext(TransactionContext);
+    const { transactions, earlierMonths, selectedMonth } = useContext(TransactionContext);
     const previousDate = new Date(`${selectedMonth}-01T00:00:00Z`);
     previousDate.setUTCMonth(previousDate.getUTCMonth() - 1);
     const previousMonth = previousDate.toISOString().slice(0, 7);
-    const previousRows = allTransactions.filter(row => new Date(row.date).toISOString().slice(0, 7) === previousMonth);
+    const previousRows = earlierMonths.filter(row => new Date(row.date).toISOString().slice(0, 7) === previousMonth);
     const income = total(transactions, 'income');
     const expenses = total(transactions, 'expense');
     const difference = expenses - total(previousRows, 'expense');
@@ -50,15 +50,15 @@ const MonthlyOverview = ({ budgets, budgetStatus }) => {
 };
 
 export const BudgetDetails = ({ budgets, status, saveBudget, deleteBudget }) => {
-    const { transactions, allTransactions } = useContext(TransactionContext);
+    const { transactions, earlierMonths } = useContext(TransactionContext);
     const [category, setCategory] = useState('Food & Dining');
     const [amount, setAmount] = useState('');
     const [error, setError] = useState('');
-    const recurring = Object.values(allTransactions.filter(row => row.type === 'expense').reduce((groups, row) => {
+    const recurring = Object.values([...transactions, ...earlierMonths].filter(row => row.type === 'expense').reduce((groups, row) => {
         const key = row.text.toLowerCase().replace(/\d+/g, '').trim();
         (groups[key] ||= []).push(row);
         return groups;
-    }, {})).filter(group => new Set(group.map(row => new Date(row.date).toISOString().slice(0, 7))).size >= 2
+    }, Object.create(null))).filter(group => new Set(group.map(row => new Date(row.date).toISOString().slice(0, 7))).size >= 2
         && Math.max(...group.map(row => row.amount)) <= Math.min(...group.map(row => row.amount)) * 1.1).slice(0, 3);
 
     const onSave = async event => {
@@ -96,7 +96,7 @@ export const BudgetDetails = ({ budgets, status, saveBudget, deleteBudget }) => 
             <button type="submit" className="gold-btn min-h-11 px-5 py-2.5">Save budget</button>
         </form>
         {error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}
-        {recurring.length > 0 && <div className="mt-8 border-t border-navy-600/60 pt-6"><h3 className="font-semibold text-slate-100">Possible recurring expenses</h3><p className="mt-1 text-sm text-slate-300">Similar amounts appeared in at least two months.</p><ul className="mt-3 flex flex-wrap gap-2">{recurring.map(group => <li key={group[0]._id} className="rounded-lg bg-navy-700/70 px-3 py-2 text-sm text-slate-200">{group[0].text} · about {money(group[0].amount)}</li>)}</ul></div>}
+        {recurring.length > 0 && <div className="mt-8 border-t border-navy-600/60 pt-6"><h3 className="font-semibold text-slate-100">Possible recurring expenses</h3><p className="mt-1 text-sm text-slate-300">Similar amounts in at least two of the three months ending in the selected month.</p><ul className="mt-3 flex flex-wrap gap-2">{recurring.map(group => <li key={group[0]._id} className="rounded-lg bg-navy-700/70 px-3 py-2 text-sm text-slate-200">{group[0].text} · about {money(group[0].amount)}</li>)}</ul></div>}
     </section>;
 };
 

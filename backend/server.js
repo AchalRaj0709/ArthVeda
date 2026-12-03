@@ -12,14 +12,18 @@ import budgetRoutes from './routes/budgetRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import Transaction from './models/Transaction.js';
 import Budget from './models/Budget.js';
-import { seedDemo } from './scripts/seedDemo.js';
+import { reapExpiredDemoWorkspaces } from './demo/workspaces.js';
 
 await connectDB();
 await mongoose.connection.db.collection('login_attempts').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 await mongoose.connection.db.collection('ai_review_requests').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 await Transaction.collection.createIndex({ importKey: 1 }, { unique: true, sparse: true });
 await Budget.collection.createIndex({ user: 1, category: 1 }, { unique: true });
-await seedDemo();
+const cleanExpiredDemos = () => {
+    reapExpiredDemoWorkspaces().catch(error => console.error('Could not remove expired demo workspaces', error));
+};
+cleanExpiredDemos();
+setInterval(cleanExpiredDemos, 10 * 60 * 1000).unref();
 
 const app = express();
 

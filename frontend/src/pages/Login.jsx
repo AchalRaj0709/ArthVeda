@@ -1,6 +1,7 @@
 import { useState, useContext } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { demoCredentials } from '../lib/demoCredentials';
 import { LogIn, Mail, Lock, TrendingUp } from 'lucide-react';
 
 const Login = () => {
@@ -101,8 +102,8 @@ const Login = () => {
                         <button
                             type="button"
                             onClick={() => {
-                                setEmail('achal@gmail.com');
-                                setPassword('achal');
+                                setEmail(demoCredentials.email);
+                                setPassword(demoCredentials.password);
                                 setError('');
                             }}
                             className="mt-4 w-full text-center text-gold-500 hover:text-gold-400 text-sm font-semibold"

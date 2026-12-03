@@ -1,5 +1,5 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { useContext } from 'react';
+import { Fragment, useContext } from 'react';
 import { AuthContext } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -13,7 +13,7 @@ const ProtectedRoute = ({ children }) => {
   if (loading) return null;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.isProfileComplete) return <Navigate to="/onboarding" replace />;
-  return children;
+  return <Fragment key={user._id}>{children}</Fragment>;
 };
 
 // Onboarding Route — only accessible if logged in AND profile is incomplete

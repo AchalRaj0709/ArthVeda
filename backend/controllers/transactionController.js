@@ -1,4 +1,5 @@
 import Transaction from '../models/Transaction.js';
+import { Types } from 'mongoose';
 import { createHash } from 'node:crypto';
 
 // Simple heuristic auto-categorization based on keywords
@@ -30,17 +31,62 @@ const autoCategorize = (text) => {
 }
 
 
-// @desc    Get all transactions
-// @route   GET /api/transactions
-// @access  Private
-const getTransactions = async (req, res) => {
-    try {
-        const transactions = await Transaction.find({ user: req.user.id }).sort({ date: -1 });
+const shiftUtcMonth = (date, offset) => {
+    const shifted = new Date(date);
+    shifted.setUTCMonth(shifted.getUTCMonth() + offset);
+    return shifted;
+};
 
-        return res.status(200).json({
+// GET /api/transactions?month=YYYY-MM includes the bounded dashboard context.
+const getTransactions = async (req, res) => {
+    const month = req.query?.month;
+    if (month !== undefined && (typeof month !== 'string' || !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month))) {
+        return res.status(400).json({ message: 'Choose a valid month.' });
+    }
+
+    try {
+        const owner = { user: req.user.id };
+        if (month === undefined) {
+            const data = await Transaction.find(owner).sort({ date: -1 });
+            return res.json({ success: true, count: data.length, data });
+        }
+
+        const start = new Date(`${month}-01T00:00:00.000Z`);
+        const end = shiftUtcMonth(start, 1);
+        const historyStart = shiftUtcMonth(start, -2);
+        const forecastStart = new Date();
+        forecastStart.setUTCHours(0, 0, 0, 0);
+        forecastStart.setUTCDate(forecastStart.getUTCDate() - 29);
+        const forecastEnd = new Date(forecastStart);
+        forecastEnd.setUTCDate(forecastEnd.getUTCDate() + 30);
+
+        const [monthRows, forecastRows, [opening]] = await Promise.all([
+            Transaction.find({ ...owner, date: { $gte: historyStart, $lt: end } })
+                .sort({ date: -1, _id: -1 }).lean(),
+            Transaction.find({ ...owner, date: { $gte: forecastStart, $lt: forecastEnd } })
+                .select('date type amount').lean(),
+            Transaction.aggregate([
+                { $match: { user: new Types.ObjectId(req.user.id), date: { $lt: forecastStart } } },
+                { $group: {
+                    _id: null,
+                    count: { $sum: 1 },
+                    net: { $sum: { $cond: [{ $eq: ['$type', 'income'] }, '$amount', { $multiply: ['$amount', -1] }] } },
+                } },
+            ]),
+        ]);
+        const data = monthRows.filter(row => row.date >= start);
+
+        return res.json({
             success: true,
-            count: transactions.length,
-            data: transactions
+            count: data.length,
+            data,
+            earlierMonths: monthRows.filter(row => row.date < start),
+            forecast: {
+                start: forecastStart.toISOString(),
+                rows: forecastRows,
+                openingNet: opening?.net ?? 0,
+                openingCount: opening?.count ?? 0,
+            },
         });
     } catch (error) {
         console.error(error);
@@ -83,29 +129,140 @@ const addTransaction = async (req, res) => {
     }
 }
 
+const hashImportKey = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
+const dayKey = date => date.toISOString().slice(0, 10);
+const nextDay = date => new Date(date.getTime() + 86_400_000);
+const rowMatchKey = row => JSON.stringify([dayKey(row.date), row.text.trim().toLowerCase(), row.amount, row.type]);
+
+const findImportMatches = async (user, documents) => {
+    const dates = new Map();
+    for (const row of documents) {
+        const day = dayKey(row.date);
+        if (!dates.has(day)) dates.set(day, { date: row.date, amounts: new Set() });
+        dates.get(day).amounts.add(row.amount);
+    }
+    const stored = await Transaction.find({
+        user,
+        $or: [
+            { importKey: { $in: documents.map(row => row.importKey) } },
+            ...Array.from(dates.values(), ({ date, amounts }) => ({
+                date: { $gte: date, $lt: nextDay(date) },
+                amount: { $in: [...amounts] },
+            })),
+        ],
+    }).select('date text amount type importKey').lean();
+
+    const savedKeys = new Set(stored.map(row => row.importKey));
+    const savedSimilar = new Map();
+    for (const row of stored) {
+        const key = rowMatchKey(row);
+        const hasUnreferencedMatch = !row.importKey?.startsWith('statement-ref:');
+        savedSimilar.set(key, savedSimilar.get(key) || hasUnreferencedMatch);
+    }
+
+    const statementSimilar = new Map();
+    for (const row of documents) {
+        const key = rowMatchKey(row);
+        const group = statementSimilar.get(key) ?? { keys: new Set(), hasUnreferencedRow: false };
+        group.keys.add(row.importKey);
+        group.hasUnreferencedRow ||= !row.importKey.startsWith('statement-ref:');
+        statementSimilar.set(key, group);
+    }
+
+    const seenKeys = new Set();
+    const matches = [];
+    for (const row of documents) {
+        const key = rowMatchKey(row);
+        const hasReference = row.importKey.startsWith('statement-ref:');
+        const group = statementSimilar.get(key);
+        if (savedKeys.has(row.importKey)) {
+            matches.push({ row: row.sourceRow, kind: 'saved', reason: 'This statement row or bank reference was already imported.' });
+        } else if (seenKeys.has(row.importKey)) {
+            matches.push({ row: row.sourceRow, kind: 'saved', reason: 'Another selected row has the same bank reference.' });
+        } else if (savedSimilar.has(key) && (!hasReference || savedSimilar.get(key))) {
+            matches.push({ row: row.sourceRow, kind: 'possible', reason: 'A ledger entry has the same date, description, amount, and type.' });
+        } else if (group.keys.size > 1 && (!hasReference || group.hasUnreferencedRow)) {
+            matches.push({ row: row.sourceRow, kind: 'possible', source: 'statement', reason: 'Another selected row has the same date, description, amount, and type.' });
+        }
+        seenKeys.add(row.importKey);
+    }
+    return matches;
+};
+
 const importTransactions = async (req, res) => {
     const rows = req.body?.transactions;
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) {
         return res.status(400).json({ message: 'Import 1 to 500 transactions at a time.' });
     }
+    const user = req.user.id;
+    const statement = rows[0]?.statement;
+    const reviewed = statement !== undefined;
+    if (reviewed && (typeof statement !== 'string' || !/^[a-f0-9]{64}$/.test(statement))) {
+        return res.status(400).json({ message: 'Invalid statement fingerprint. Choose the CSV again.' });
+    }
+    if (req.body.preview === true && !reviewed) {
+        return res.status(400).json({ message: 'Choose a CSV to check for matching transactions.' });
+    }
+
     const documents = [];
-    for (const row of rows) {
-        if (!row || typeof row !== 'object') return res.status(400).json({ message: 'Import contains an invalid row.' });
-        const date = new Date(row.date);
-        const amount = Number(row.amount);
-        if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== row.date || typeof row.text !== 'string' || !row.text.trim() || row.text.length > 200 || !['income', 'expense'].includes(row.type) || !Number.isFinite(amount) || amount < 0.01) {
-            return res.status(400).json({ message: 'Each row needs a description, valid date, positive amount, and type.' });
+    const sourceRows = new Set();
+    const confirmedRows = new Set();
+    for (const [index, row] of rows.entries()) {
+        const invalidRow = message => res.status(400).json({ message: `Row ${Number.isInteger(row?.sourceRow) ? row.sourceRow : index + 1}: ${message}` });
+        if (!row || typeof row !== 'object' || Array.isArray(row)) return invalidRow('Invalid row.');
+        if (row.statement !== statement || (reviewed && (!Number.isInteger(row.sourceRow) || row.sourceRow < 1 || row.sourceRow > 500 || sourceRows.has(row.sourceRow)))) {
+            return res.status(400).json({ message: 'Invalid statement row. Choose one CSV and try again.' });
+        }
+        if (row.reference !== undefined && (typeof row.reference !== 'string' || row.reference.trim().length > 120)) {
+            return invalidRow('Use a bank reference of at most 120 characters.');
+        }
+        const date = typeof row.date === 'string' ? new Date(row.date) : new Date(NaN);
+        const amount = ['string', 'number'].includes(typeof row.amount) ? Number(row.amount) : NaN;
+        if (typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || Number.isNaN(date.getTime()) || dayKey(date) !== row.date || typeof row.text !== 'string' || !row.text.trim() || row.text.trim().length > 200 || !['income', 'expense'].includes(row.type) || !Number.isFinite(amount) || amount < 0.01) {
+            return invalidRow('Provide a description, valid date, positive amount, and transaction type.');
         }
         const text = row.text.trim();
-        const importKey = createHash('sha256').update(JSON.stringify([req.user.id, date.toISOString().slice(0, 10), text.toLowerCase(), amount, row.type])).digest('hex');
-        documents.push({ user: req.user.id, text, amount, type: row.type, date, category: typeof row.category === 'string' && row.category.trim() ? row.category.trim() : autoCategorize(text), importKey });
+        const reference = row.reference?.trim();
+        let importKey;
+        if (!reviewed) {
+            importKey = hashImportKey(user, row.date, text.toLowerCase(), amount, row.type);
+        } else if (reference) {
+            importKey = `statement-ref:${hashImportKey(user, row.date, amount, row.type, reference)}`;
+        } else {
+            importKey = `statement-row:${hashImportKey(user, statement, row.sourceRow)}`;
+        }
+        sourceRows.add(row.sourceRow);
+        if (row.keepMatch === true) confirmedRows.add(row.sourceRow);
+        documents.push({ user, text, amount, type: row.type, date, category: typeof row.category === 'string' && row.category.trim() ? row.category.trim() : autoCategorize(text), importKey, sourceRow: row.sourceRow });
     }
     try {
-        const writes = documents.map(document => ({ updateOne: { filter: { importKey: document.importKey }, update: { $setOnInsert: document }, upsert: true } }));
-        const result = await Transaction.bulkWrite(writes, { ordered: false });
+        if (reviewed) {
+            const matches = await findImportMatches(user, documents);
+            if (req.body.preview === true) return res.json({ matches });
+            if (matches.some(match => match.kind === 'possible' && !confirmedRows.has(match.row))) {
+                return res.status(409).json({ message: 'Review possible duplicates before importing.', matches });
+            }
+        }
+        const unique = new Map();
+        for (const document of documents) {
+            if (!unique.has(document.importKey)) unique.set(document.importKey, document);
+        }
+        const writes = Array.from(unique.values(), ({ sourceRow, ...document }) => ({
+            updateOne: { filter: { user, importKey: document.importKey }, update: { $setOnInsert: document }, upsert: true },
+        }));
+        const result = await Transaction.bulkWrite(writes, { ordered: false, throwOnValidationError: true }).catch(async error => {
+            const failures = error.writeErrors;
+            const partialResult = error.result;
+            if (!Array.isArray(failures) || !failures.length || !Number.isInteger(partialResult?.upsertedCount) || partialResult.getWriteConcernError?.() || error.mongoose?.validationErrors?.length) throw error;
+
+            // Concurrent retries can race while upserting the same unique key.
+            const keys = failures.map(failure => failure.code === 11000 && writes[failure.index]?.updateOne.filter.importKey);
+            if (keys.some(key => !key) || await Transaction.countDocuments({ user, importKey: { $in: keys } }) !== keys.length) throw error;
+            return partialResult;
+        });
         return res.json({ imported: result.upsertedCount, duplicates: rows.length - result.upsertedCount });
     } catch (error) {
-        console.error(error);
+        console.error('Statement import failed', error.name, error.code);
         return res.status(500).json({ message: 'Import failed. Please try again.' });
     }
 };

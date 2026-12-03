@@ -4,10 +4,10 @@ ArthVeda is a personal finance dashboard built with React, Express, and MongoDB.
 
 ## Features
 
-- Sign in with an HTTP-only session cookie, complete a financial profile, and explore a shared demo with synthetic data.
-- Record transactions, search the monthly ledger, and correct categories. Import up to 500 CSV rows after previewing dates, amounts, and categories.
+- Sign in with an HTTP-only session cookie, complete a financial profile, and explore a private demo with synthetic data.
+- Record transactions, search the monthly ledger, and correct categories. Import up to 500 CSV rows after resolving invalid rows and possible matches.
 - Compare monthly spending and category budgets. View rules-based spending tips and a seven-day estimate based on recorded cash flow.
-- Export the selected month as CSV or PDF. Generate an optional Gemini review with links to supporting transactions.
+- Export the selected month as CSV or PDF. Generate a calculated review with links to supporting transactions and an optional Gemini focus.
 
 ## Run locally
 
@@ -31,9 +31,13 @@ Open [http://localhost:5173](http://localhost:5173). Vite forwards `/api` reques
 
 ### Demo data
 
-Select **Use demo login** to fill the demo credentials, then sign in. The shared account has a sample profile, category budgets, and transactions for the current and previous two months. Use synthetic data in this account.
+Select **Use demo login** to fill the demo credentials, then sign in. Each sign-in creates an isolated workspace with its own sample profile, budgets, and three months of transactions. Refreshing the page preserves the workspace for the 24-hour session. Use **Reset demo** to start a fresh workspace. The backend cleans up expired workspaces.
 
-To replace the demo profile, budgets, and transaction history in the configured database, run `npm --prefix backend run seed:demo -- --reset`. This deletes records added by demo visitors and requires a MongoDB replica set or sharded cluster so the replacement can be committed together.
+The `seed:demo` command maintains the legacy shared fixture for administrators. The public demo uses the isolated workspaces instead.
+
+### Import a statement
+
+Map the statement's columns and correct any rows whose transaction type is unclear. **Check for matches** shows entries already saved and possible duplicates. Exclude a possible match or confirm it as a separate payment. Bank references and rows from the same file provide stable identifiers for retries.
 
 ### Enable Gemini
 
@@ -48,7 +52,7 @@ GEMINI_API_KEY=your_key_here
 
 In production, the [Vercel rewrites](frontend/vercel.json) forward API calls to the `arthveda-backend` Render service. Add the same two variables in **Render Dashboard → arthveda-backend → Environment**. Choose **Save, rebuild, and deploy** to apply them and deploy the current code. [Render setup instructions](https://render.com/docs/configure-environment-variables)
 
-Review sends the selected month's totals and up to 200 transactions to Gemini only when requested. Category suggestions send up to 30 descriptions only when requested. Use synthetic data for the free tier, since Google may use submitted data to improve its products. [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing)
+Monthly findings are calculated by ArthVeda and work without a Gemini key. **Highlight with Gemini** sends calculated amounts and finding types so Gemini can choose a focus from the verified findings. The category suggestion action sends up to 30 descriptions when requested. Google may use free tier inputs to improve its products. [Gemini pricing and data use](https://ai.google.dev/gemini-api/docs/pricing)
 
 ## Project layout
 
@@ -58,7 +62,7 @@ Review sends the selected month's totals and up to 200 transactions to Gemini on
 | `frontend/src/components/` | Ledger, reports, charts, budgets, statement import, and AI review |
 | `backend/routes/` and `backend/controllers/` | Express APIs for authentication, transactions, budgets, insights, and review |
 | `backend/models/` | Mongoose user, transaction, and budget schemas |
-| `backend/scripts/seedDemo.js` | Demo data generation and reset |
+| `backend/demo/` | Synthetic fixtures and the lifecycle of demo workspaces |
 | `backend/test/` | Backend regression tests |
 
 Protected API routes require a session cookie or supported legacy Bearer token.
@@ -66,7 +70,7 @@ Protected API routes require a session cookie or supported legacy Bearer token.
 | API | Operations |
 | --- | --- |
 | `/api/auth` | Register, sign in, sign out, read and update profile |
-| `/api/transactions` | List, add, update, delete, and import transactions |
+| `/api/transactions` | List, add, update, delete, and import transactions. Use `?month=YYYY-MM` for the UTC month ledger and bounded dashboard context. |
 | `/api/budgets` | List, save, and delete category budgets |
 | `/api/insights` | Legacy rules-based insights API |
 | `/api/review` | Check AI availability, review a month, and suggest import categories |
@@ -75,6 +79,7 @@ Protected API routes require a session cookie or supported legacy Bearer token.
 
 ```sh
 npm --prefix backend test
+npm --prefix frontend test
 npm --prefix frontend run lint
 npm --prefix frontend run build
 ```

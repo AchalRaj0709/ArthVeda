@@ -21,6 +21,10 @@ const TransactionList = ({ query, onQueryChange, evidenceJump }) => {
         if (await updateTransaction(id, { category })) { setEditing(null); setError(''); }
         else setError('Could not save category.');
     };
+    const removeTransaction = async id => {
+        setError('');
+        if (!(await deleteTransaction(id))) setError('Could not delete the transaction. Please try again.');
+    };
 
     return (
         <div className="glass-card p-6">
@@ -36,8 +40,8 @@ const TransactionList = ({ query, onQueryChange, evidenceJump }) => {
             {error && <p role="alert" className="text-rose-400 text-sm mb-3">{error}</p>}
             {visible.length === 0 ? (
                 <div className="text-center py-12">
-                    <p className="text-slate-500">No transactions yet.</p>
-                    <p className="text-slate-600 text-sm mt-1">Add your first transaction to get started.</p>
+                    <p className="text-slate-400">{query ? 'No transactions match your search.' : 'No transactions for this month.'}</p>
+                    {query && <button type="button" onClick={() => onQueryChange('')} className="mt-2 text-sm text-gold-500 underline underline-offset-2">Clear search</button>}
                 </div>
             ) : (
                 <ul aria-label="Month’s transactions" tabIndex={0} className="space-y-2 max-h-[50vh] lg:max-h-[28rem] overflow-y-auto overscroll-contain pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500">
@@ -56,7 +60,7 @@ const TransactionList = ({ query, onQueryChange, evidenceJump }) => {
                                 </div>
                                 <div className="min-w-0">
                                     <p className="break-words font-semibold text-slate-100 text-sm">{t.text}</p>
-                                    <p className="break-words text-xs text-slate-500 mt-0.5">{t.category} · {new Date(t.date).toLocaleDateString('en-IN')}</p>
+                                    <p className="break-words text-xs text-slate-500 mt-0.5">{t.category} · {new Date(t.date).toLocaleDateString('en-IN', { timeZone: 'UTC' })}</p>
                                 </div>
                             </div>
 
@@ -67,7 +71,7 @@ const TransactionList = ({ query, onQueryChange, evidenceJump }) => {
                                 <button type="button" aria-label={`Edit ${t.text} category`} onClick={() => { setEditing(t._id); setCategory(t.category); }} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-gold-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-500"><Pencil size={15} /></button>
                                 <button
                                     type="button"
-                                    onClick={() => deleteTransaction(t._id)}
+                                    onClick={() => removeTransaction(t._id)}
                                     aria-label={`Delete ${t.text} transaction`}
                                     className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-500/10 hover:text-rose-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-500"
                                 >

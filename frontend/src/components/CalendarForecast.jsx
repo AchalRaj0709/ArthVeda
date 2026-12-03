@@ -3,22 +3,21 @@ import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, Legend, Ca
 import { TransactionContext } from '../context/TransactionContext';
 
 const dayKey = date => date.toISOString().slice(0, 10);
-const forecast = transactions => {
-    if (transactions.length < 3) return null;
-    const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+const forecast = data => {
+    if (!data?.rows.length || data.rows.length + data.openingCount < 3) return null;
+    const first = new Date(data.start);
+    const today = new Date(first);
+    today.setUTCDate(today.getUTCDate() + 29);
     const flows = new Map();
-    let balance = 0;
-    for (const transaction of transactions) {
+    let balance = data.openingNet;
+    for (const transaction of data.rows) {
         const day = dayKey(new Date(transaction.date));
-        if (day > dayKey(today)) continue;
         const value = transaction.type === 'income' ? transaction.amount : -transaction.amount;
         balance += value;
         flows.set(day, (flows.get(day) || 0) + value);
     }
-    const first = new Date(today); first.setUTCDate(first.getUTCDate() - 29);
     const days = Array.from({ length: 30 }, (_, index) => { const date = new Date(first); date.setUTCDate(date.getUTCDate() + index); return dayKey(date); });
     const values = days.map(day => flows.get(day) || 0);
-    if (values.every(value => value === 0)) return null;
     const average = values.reduce((sum, value) => sum + value, 0) / values.length;
     const errors = [];
     for (let index = 14; index < values.length; index++) {
@@ -26,7 +25,7 @@ const forecast = transactions => {
         errors.push(Math.abs(values[index] - prior.reduce((sum, value) => sum + value, 0) / prior.length));
     }
     const dailyError = errors.reduce((sum, value) => sum + value, 0) / errors.length;
-    let running = balance - values.reduce((sum, value) => sum + value, 0);
+    let running = data.openingNet;
     const points = days.map((day, index) => { running += values[index]; return { day: day.slice(5), actual: running, estimate: index === 29 ? running : null }; });
     for (let step = 1; step <= 7; step++) {
         const date = new Date(today); date.setUTCDate(date.getUTCDate() + step);
@@ -37,8 +36,8 @@ const forecast = transactions => {
 };
 
 const CalendarForecast = () => {
-    const { allTransactions } = useContext(TransactionContext);
-    const result = useMemo(() => forecast(allTransactions), [allTransactions]);
+    const { forecast: forecastData } = useContext(TransactionContext);
+    const result = useMemo(() => forecast(forecastData), [forecastData]);
     return <section className="glass-card p-6">
         <h3 className="text-lg font-bold text-slate-100">7-day recorded net estimate</h3>
         <p className="text-sm text-slate-400 mb-4">Projects the net of recorded transactions using 30 calendar days of daily flow. This is not a bank balance. The range uses historical daily error.</p>
